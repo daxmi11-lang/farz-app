@@ -391,11 +391,14 @@
     }
   }
 
-  function saveState() {
+  function saveState(skipCloud = false) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       console.warn('Could not save state', e);
+    }
+    if (!skipCloud && typeof scheduleCloudPush === 'function') {
+      scheduleCloudPush();
     }
   }
 
@@ -1258,6 +1261,359 @@
 
     document.getElementById('installBtn').addEventListener('click', handleInstall);
     document.getElementById('installBtnSettings').addEventListener('click', handleInstall);
+
+    // Sync badge jumps to cloud sync card in Settings
+    document.getElementById('syncBadge').addEventListener('click', () => {
+      switchView('settings');
+      setTimeout(() => {
+        document.getElementById('cloudSyncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    });
+
+    // Firebase Cloud Sync buttons
+    document.getElementById('fbGenCodeBtn').addEventListener('click', () => {
+      const rand = 'farz-' + Math.random().toString(36).slice(2, 7) + '-' + Math.random().toString(36).slice(2, 7);
+      document.getElementById('fbLedgerId').value = rand;
+      showToast('تم توليد رمز دفتر عشوائي');
+    });
+
+    document.getElementById('fbConnectBtn').addEventListener('click', async () => {
+      const ledgerId = sanitizeLedgerId(document.getElementById('fbLedgerId').value);
+      const rawCfg = document.getElementById('fbConfigInput').value.trim();
+      if (!ledgerId || ledgerId.length < 4) {
+        showToast('اكتب رمز دفتر من 4 أحرف إنجليزية/أرقام على الأقل');
+        return;
+      }
+      const config = parseFirebaseConfig(rawCfg);
+      if (!config) {
+        showToast('تأكد من لصق كود firebaseConfig كاملًا (يحتوي apiKey و projectId)');
+        return;
+      }
+      saveCloudConfig({ ledgerId, config });
+      await connectFirebase({ ledgerId, config, interactive: true });
+    });
+
+    document.getElementById('fbSyncNowBtn').addEventListener('click', async () => {
+      if (!cloudRuntime.docRef) {
+        showToast('المزامنة غير مفعّلة');
+        return;
+      }
+      await pushStateToCloud(true);
+    });
+
+    document.getElementById('fbCopySetupBtn').addEventListener('click', async () => {
+      const saved = loadCloudConfig();
+      if (!saved) return;
+      const payload = JSON.stringify({ ledgerId: saved.ledgerId, ...saved.config }, null, 2);
+      try {
+        await navigator.clipboard.writeText(payload);
+        showToast('تم نسخ الإعداد + الرمز — الصقه في جهازك الثاني');
+      } catch {
+        showToast('تعذّر النسخ التلقائي');
+      }
+    });
+
+    document.getElementById('fbDisconnectBtn').addEventListener('click', () => {
+      disconnectFirebase(true);
+      showToast('تم فصل المزامنة — بياناتك محفوظة محليًا');
+    });
+  }
+
+  // ===========================
+  // Firebase Firestore Cloud Sync
+  // ===========================
+  const CLOUD_CFG_KEY = 'farz_firebase_sync_v1';
+  const CLIENT_ID_KEY = 'farz_client_id_v1';
+  const FB_SDK_VER = '11.1.0';
+
+  function getClientId() {
+    try {
+      let cid = localStorage.getItem(CLIENT_ID_KEY);
+      if (!cid) {
+        cid = 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+        localStorage.setItem(CLIENT_ID_KEY, cid);
+      }
+      return cid;
+    } catch {
+      return 'c_' + Math.random().toString(36).slice(2, 10);
+    }
+  }
+
+  const clientId = getClientId();
+  const cloudRuntime = {
+    status: 'local', // 'local' | 'syncing' | 'connected' | 'error'
+    app: null,
+    db: null,
+    docRef: null,
+    firestoreMod: null,
+    unsubscribe: null,
+    pushTimer: null,
+    isApplyingRemote: false,
+    ledgerId: '',
+    lastSyncedAt: null
+  };
+
+  function loadCloudConfig() {
+    try {
+      const raw = localStorage.getItem(CLOUD_CFG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.ledgerId && parsed?.config?.apiKey && parsed?.config?.projectId) return parsed;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveCloudConfig(cfg) {
+    try {
+      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg));
+    } catch {}
+  }
+
+  function clearCloudConfig() {
+    try {
+      localStorage.removeItem(CLOUD_CFG_KEY);
+    } catch {}
+  }
+
+  function sanitizeLedgerId(val) {
+    return String(val || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  }
+
+  function parseFirebaseConfig(raw) {
+    if (!raw) return null;
+    const text = String(raw).trim();
+    const allowedKeys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId', 'databaseURL'];
+
+    // Try pure JSON first (also supports pasted setup bundle containing ledgerId)
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === 'object') {
+        const out = {};
+        for (const k of allowedKeys) {
+          if (typeof obj[k] === 'string' && obj[k].trim()) out[k] = obj[k].trim();
+        }
+        if (typeof obj.ledgerId === 'string' && obj.ledgerId.trim() && !document.getElementById('fbLedgerId').value.trim()) {
+          document.getElementById('fbLedgerId').value = sanitizeLedgerId(obj.ledgerId);
+        }
+        if (out.apiKey && out.projectId) return out;
+      }
+    } catch {}
+
+    // Safe regex parser for JS snippet: const firebaseConfig = { apiKey: "...", ... };
+    const out = {};
+    for (const k of allowedKeys) {
+      const re = new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`);
+      const m = text.match(re);
+      if (m && m[1]) out[k] = m[1].trim();
+    }
+    if (out.apiKey && out.projectId) return out;
+    return null;
+  }
+
+  function setCloudUI(status, message) {
+    cloudRuntime.status = status;
+    const badge = document.getElementById('syncBadge');
+    const badgeText = document.getElementById('syncBadgeText');
+    const pill = document.getElementById('fbStatePill');
+    const statusEl = document.getElementById('fbStatusText');
+    const syncBtn = document.getElementById('fbSyncNowBtn');
+    const copyBtn = document.getElementById('fbCopySetupBtn');
+    const discBtn = document.getElementById('fbDisconnectBtn');
+    const connBtn = document.getElementById('fbConnectBtn');
+
+    badge.className = 'sync-badge';
+    if (status === 'connected') {
+      badge.classList.add('connected');
+      badgeText.textContent = 'متزامن';
+      pill.textContent = 'متصل ✓';
+      syncBtn.classList.remove('hidden');
+      copyBtn.classList.remove('hidden');
+      discBtn.classList.remove('hidden');
+      connBtn.textContent = 'تحديث الإعداد';
+    } else if (status === 'syncing') {
+      badge.classList.add('syncing');
+      badgeText.textContent = 'مزامنة...';
+      pill.textContent = 'جاري الاتصال...';
+    } else if (status === 'error') {
+      badge.classList.add('error');
+      badgeText.textContent = 'خطأ مزامنة';
+      pill.textContent = 'غير متصل';
+      syncBtn.classList.remove('hidden');
+      copyBtn.classList.remove('hidden');
+      discBtn.classList.remove('hidden');
+    } else {
+      badgeText.textContent = 'محلي';
+      pill.textContent = 'غير مفعّل';
+      syncBtn.classList.add('hidden');
+      copyBtn.classList.add('hidden');
+      discBtn.classList.add('hidden');
+      connBtn.textContent = 'تفعيل المزامنة';
+    }
+
+    if (statusEl && message) statusEl.textContent = message;
+  }
+
+  function buildCloudPayload() {
+    return {
+      items: state.items,
+      accounts: state.accounts,
+      settings: {
+        splitCompound: state.settings.splitCompound,
+        untaggedMode: state.settings.untaggedMode
+      },
+      updatedAt: Date.now(),
+      updatedBy: clientId
+    };
+  }
+
+  function applyRemoteData(data) {
+    if (!data || !Array.isArray(data.items)) return;
+    cloudRuntime.isApplyingRemote = true;
+    try {
+      state.items = data.items;
+      if (data.accounts && typeof data.accounts === 'object' && Object.keys(data.accounts).length) {
+        state.accounts = data.accounts;
+      }
+      if (data.settings && typeof data.settings === 'object') {
+        state.settings.splitCompound = data.settings.splitCompound !== false;
+        if (data.settings.untaggedMode) state.settings.untaggedMode = data.settings.untaggedMode;
+      }
+      saveState(true);
+      renderAll();
+    } finally {
+      cloudRuntime.isApplyingRemote = false;
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!cloudRuntime.docRef || cloudRuntime.isApplyingRemote) return;
+    if (cloudRuntime.status === 'local') return;
+    clearTimeout(cloudRuntime.pushTimer);
+    setCloudUI('syncing', 'جاري حفظ التعديلات على السحابة...');
+    cloudRuntime.pushTimer = setTimeout(() => {
+      pushStateToCloud(false);
+    }, 650);
+  }
+
+  async function pushStateToCloud(showMessage) {
+    if (!cloudRuntime.docRef || !cloudRuntime.firestoreMod) return;
+    try {
+      setCloudUI('syncing', 'جاري الرفع إلى Firebase...');
+      await cloudRuntime.firestoreMod.setDoc(cloudRuntime.docRef, buildCloudPayload());
+      cloudRuntime.lastSyncedAt = new Date();
+      const tStr = cloudRuntime.lastSyncedAt.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      setCloudUI('connected', `متزامن مع الدفتر «${cloudRuntime.ledgerId}» • آخر تحديث: ${tStr}`);
+      if (showMessage) showToast('تمت المزامنة مع السحابة ✓');
+    } catch (err) {
+      console.error('Firebase push error:', err);
+      setCloudUI('error', `تعذّر الحفظ في Firebase: ${err?.message || 'تحقق من قواعد Firestore والإنترنت'}`);
+      if (showMessage) showToast('فشلت المزامنة — تحقق من الإعدادات');
+    }
+  }
+
+  function disconnectFirebase(removeSaved) {
+    clearTimeout(cloudRuntime.pushTimer);
+    if (cloudRuntime.unsubscribe) {
+      try { cloudRuntime.unsubscribe(); } catch {}
+      cloudRuntime.unsubscribe = null;
+    }
+    cloudRuntime.docRef = null;
+    cloudRuntime.ledgerId = '';
+    if (removeSaved) clearCloudConfig();
+    setCloudUI('local', 'الحالة: حفظ محلي فقط داخل هذا الجهاز.');
+  }
+
+  async function connectFirebase({ ledgerId, config, interactive }) {
+    disconnectFirebase(false);
+    cloudRuntime.ledgerId = ledgerId;
+    setCloudUI('syncing', `جاري الاتصال بـ Firebase (${config.projectId})...`);
+
+    try {
+      const appMod = await import(`https://www.gstatic.com/firebasejs/${FB_SDK_VER}/firebase-app.js`);
+      const fsMod = await import(`https://www.gstatic.com/firebasejs/${FB_SDK_VER}/firebase-firestore.js`);
+      cloudRuntime.firestoreMod = fsMod;
+
+      const appName = `farz-${config.projectId}`;
+      const existing = appMod.getApps().find((a) => a.name === appName);
+      cloudRuntime.app = existing || appMod.initializeApp(config, appName);
+      cloudRuntime.db = fsMod.getFirestore(cloudRuntime.app);
+      cloudRuntime.docRef = fsMod.doc(cloudRuntime.db, 'farz_ledgers', ledgerId);
+
+      // Initial check
+      const snap = await fsMod.getDoc(cloudRuntime.docRef);
+      if (!snap.exists()) {
+        await fsMod.setDoc(cloudRuntime.docRef, buildCloudPayload());
+        if (interactive) showToast('تم إنشاء الدفتر السحابي ورفع بياناتك ✓');
+      } else {
+        const remote = snap.data();
+        if (interactive) {
+          const rCount = Array.isArray(remote?.items) ? remote.items.length : 0;
+          const useCloud = confirm(`تم العثور على بيانات محفوظة في السحابة (${rCount} بندًا).\n\nموافق = جلب بيانات السحابة إلى هذا الجهاز\nإلغاء = رفع بيانات هذا الجهاز واستبدال السحابة`);
+          if (useCloud) {
+            applyRemoteData(remote);
+            showToast('تم جلب بيانات السحابة ✓');
+          } else {
+            await fsMod.setDoc(cloudRuntime.docRef, buildCloudPayload());
+            showToast('تم رفع بيانات هذا الجهاز إلى السحابة ✓');
+          }
+        } else if (remote?.updatedBy !== clientId) {
+          applyRemoteData(remote);
+        }
+      }
+
+      // Real-time listener
+      cloudRuntime.unsubscribe = fsMod.onSnapshot(
+        cloudRuntime.docRef,
+        (docSnap) => {
+          if (!docSnap.exists()) return;
+          const data = docSnap.data();
+          if (data?.updatedBy && data.updatedBy !== clientId) {
+            applyRemoteData(data);
+            showToast('تم تحديث البيانات من جهاز آخر ↻');
+          }
+          cloudRuntime.lastSyncedAt = new Date();
+          const tStr = cloudRuntime.lastSyncedAt.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+          setCloudUI('connected', `متزامن مع الدفتر «${ledgerId}» • آخر تحديث: ${tStr}`);
+        },
+        (err) => {
+          console.error('Firebase snapshot error:', err);
+          setCloudUI('error', `انقطع الاتصال بـ Firebase: ${err?.message || 'تحقق من الإنترنت وقواعد Firestore'}`);
+        }
+      );
+
+      cloudRuntime.lastSyncedAt = new Date();
+      const tStr = cloudRuntime.lastSyncedAt.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      setCloudUI('connected', `متزامن مع الدفتر «${ledgerId}» • آخر تحديث: ${tStr}`);
+    } catch (err) {
+      console.error('Firebase connect error:', err);
+      setCloudUI('error', `تعذّر الاتصال بـ Firebase: ${err?.message || 'تأكد من صحة الإعدادات وتفعيل Firestore'}`);
+      if (interactive) showToast('تعذّر الاتصال — راجع الإعدادات');
+    }
+  }
+
+  function initCloudSyncOnLoad() {
+    const saved = loadCloudConfig();
+    if (!saved) {
+      setCloudUI('local', 'الحالة: حفظ محلي فقط داخل هذا الجهاز.');
+      return;
+    }
+    const idEl = document.getElementById('fbLedgerId');
+    const cfgEl = document.getElementById('fbConfigInput');
+    if (idEl) idEl.value = saved.ledgerId;
+    if (cfgEl) cfgEl.value = JSON.stringify(saved.config, null, 2);
+    if (navigator.onLine) {
+      connectFirebase({ ledgerId: saved.ledgerId, config: saved.config, interactive: false });
+    } else {
+      setCloudUI('error', 'أنت غير متصل بالإنترنت حاليًا — سيتم التزامن تلقائيًا عند عودة الشبكة.');
+    }
+    window.addEventListener('online', () => {
+      const cur = loadCloudConfig();
+      if (cur && cloudRuntime.status !== 'connected') {
+        connectFirebase({ ledgerId: cur.ledgerId, config: cur.config, interactive: false });
+      }
+    });
   }
 
   // Register Service Worker
@@ -1270,4 +1626,5 @@
   // Init
   bindEvents();
   renderAll();
+  initCloudSyncOnLoad();
 })();

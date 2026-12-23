@@ -37,6 +37,10 @@
       </div>
 
       <div class="top-actions">
+        <button id="syncBadge" class="sync-badge" type="button" title="حالة المزامنة السحابية">
+          <span class="sync-dot"></span>
+          <span id="syncBadgeText">محلي</span>
+        </button>
         <button id="installBtn" class="btn-chip hidden" type="button" title="تثبيت التطبيق على الجوال">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           <span>تثبيت</span>
@@ -286,11 +290,71 @@
             <div id="sharedParticipantsWrap" class="chip-strip hidden" style="margin-top: 10px;"></div>
           </div>
 
+          <!-- Firebase Cloud Sync -->
+          <div class="card sync-card span-2-desktop" id="cloudSyncCard">
+            <div class="card-head">
+              <div>
+                <h2>المزامنة السحابية (Firebase مجاني)</h2>
+                <p class="muted">اربط مشروع Firebase المجاني (خطة Spark بدون بطاقة) لتتزامن بياناتك فورًا بين الجوال والكمبيوتر.</p>
+              </div>
+              <span id="fbStatePill" class="badge-soft">غير مفعّل</span>
+            </div>
+
+            <ol class="fb-steps">
+              <li>افتح <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a> وأنشئ مشروعًا جديدًا مجانيًا.</li>
+              <li>من القائمة اختر <strong>Firestore Database</strong> ← <strong>Create database</strong> (وضع الاختبار <em>Test mode</em> للبداية).</li>
+              <li>من إعدادات المشروع أضف تطبيق ويب <code>&lt;/&gt;</code> وانسخ كود <code>firebaseConfig</code> كاملًا.</li>
+              <li>الصقه بالأسفل، اختر <strong>رمز الدفتر</strong>، ثم اضغط <strong>«تفعيل المزامنة»</strong>.</li>
+            </ol>
+
+            <div class="fb-form">
+              <div class="fb-row">
+                <label class="field" style="flex:1">
+                  <span>رمز الدفتر المشترك (استخدم نفس الرمز على جميع أجهزتك)</span>
+                  <input id="fbLedgerId" type="text" dir="ltr" placeholder="مثال: my-home-2026" />
+                </label>
+                <button id="fbGenCodeBtn" type="button" class="btn-secondary fb-align-btn">توليد رمز</button>
+              </div>
+
+              <label class="field">
+                <span>إعدادات Firebase (الصق كود <code>firebaseConfig</code> أو JSON هنا)</span>
+                <textarea id="fbConfigInput" class="fb-config-box" dir="ltr" rows="5" placeholder='const firebaseConfig = {
+  apiKey: "...",
+  authDomain: "...",
+  projectId: "...",
+  appId: "..."
+};'></textarea>
+              </label>
+
+              <p id="fbStatusText" class="muted small fb-status">الحالة: حفظ محلي فقط داخل هذا الجهاز.</p>
+
+              <div class="btn-row">
+                <button id="fbConnectBtn" type="button" class="btn-primary">تفعيل المزامنة</button>
+                <button id="fbSyncNowBtn" type="button" class="btn-secondary hidden">مزامنة الآن</button>
+                <button id="fbCopySetupBtn" type="button" class="btn-secondary hidden">نسخ الإعداد لجهاز آخر</button>
+                <button id="fbDisconnectBtn" type="button" class="btn-danger-ghost hidden">فصل</button>
+              </div>
+
+              <details class="fb-details">
+                <summary>قواعد الأمان المقترحة في Firestore (اختياري)</summary>
+                <pre class="fb-rules-pre" dir="ltr">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /farz_ledgers/{ledgerId} {
+      allow read, write: if ledgerId.size() &gt;= 8;
+    }
+  }
+}</pre>
+                <p class="muted small">استخدم رمز دفتر طويل وعشوائي (10 أحرف أو أكثر) حتى لا يخمّنه أحد. الإعدادات تُحفظ داخل جهازك فقط ولا تُرسل لأي جهة أخرى.</p>
+              </details>
+            </div>
+          </div>
+
           <!-- Data Backup -->
           <div class="card">
             <div class="card-head">
               <h2>البيانات والنسخ الاحتياطي</h2>
-              <p class="muted">جميع بياناتك محفوظة محليًا داخل جهازك ولا تُرسل لأي سيرفر.</p>
+              <p class="muted">يمكنك حفظ نسخة احتياطية JSON من جهازك في أي وقت أو استعادتها لاحقًا.</p>
             </div>
             <div class="btn-row">
               <button id="backupJsonBtn" type="button" class="btn-secondary">حفظ نسخة احتياطية</button>

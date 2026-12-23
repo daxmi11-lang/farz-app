@@ -1,4 +1,4 @@
-const CACHE_NAME = 'farz-pwa-v2';
+const CACHE_NAME = 'farz-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
