@@ -1,0 +1,1270 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'farz_app_state_v1';
+
+  const SAMPLE_RAW_TEXT = `29/9/2026
+
+خبز عيش 1
+عصير YY 1
+مقلية YY 1
+مسحب ZZ 2
+توت ZZ 1
+نعناع 1
+
+
+30/9/2026  
+
+مسحب YY 2
+مسحب Zz 2
+توت ZZ 1
+ بطاطس DD 2
+بيض 12
+خبز عيش 2
+كيك YY 1
+
+
+1/10/2026 
+
+مقلية ريال  YY
+عصير ريال YY
+خبز عيش ريال
+اندومي YY 1.5
+بطاطس 2 ZZ
+توتZZ 1
+مقلية ريال  YY
+
+2/10/2026
+
+190 عالم التوفير
+خبز عيش ريال
+مسحب ZZ 2
+توت ZZ 1
+شملان 17 MM
+اندومي 1.5YY
+عصير YY 2
+مسحب 2ZZ
+توت ZZ1
+مسحب DD 2
+
+3/10/2026
+
+مقلية YY2
+مسحب  YY 2
+190 عالم التوفير
+مسحب YY 2
+توت YY2
+وقود 50
+
+4/10/2026
+
+حليب 5
+عصير YY1
+مقلية YY 1
+
+5/10/2026
+
+عصير جي ZZ* 2
+مسحب YY 2
+توت YY2
+
+6/10/2026
+
+فطيرة YY 2.5
+عصير YY 2
+زيت فرامل 10
+بيض القريات ZZ 2
+رز صومالي 5
+مقلية YY1
+
+7/10/2026
+
+تونه 33
+مناديل 9.5
+صلصة 7
+فطيرة YY 2.5
+وقود 94 Kh Db
+يغمش ZZ 4
+رز صومالي YY 5ث
+حليب 5
+
+8/10/2026
+
+فطيرة  YY  2.5
+عصير YY 1
+بيض 25
+مسحب 4 ZZ 
+توت 1 ZZ
+مسحب 2 DD
+مسحب ZZ 2
+مسحب YY 2
+توت YY 1`;
+
+  const DEFAULT_ACCOUNTS = {
+    YY: { code: 'YY', label: 'YY', color: '#0f766e', core: true },
+    ZZ: { code: 'ZZ', label: 'ZZ', color: '#2563eb', core: true },
+    DD: { code: 'DD', label: 'DD', color: '#d97706', core: true },
+    MM: { code: 'MM', label: 'MM', color: '#7c3aed', core: false },
+    KH: { code: 'KH', label: 'Kh', color: '#0891b2', core: false },
+    DB: { code: 'DB', label: 'Db', color: '#db2777', core: false }
+  };
+
+  const SHARED_COLOR = '#64748b';
+  const PALETTE = ['#0f766e', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#16a34a', '#ea580c', '#4f46e5'];
+
+  const CATEGORY_RULES = [
+    { cat: 'السيارة والوقود', keys: ['وقود', 'بنزين', 'ديزل', 'زيت فرامل', 'زيت مكين', 'فرامل', 'غسيل سيار', 'بنشر', 'كفر', 'بواجي', 'بطارية'] },
+    { cat: 'متاجر عامة', keys: ['عالم التوفير', 'هايبر', 'بنده', 'العثيم', 'كارفور', 'ساكو', 'ايكيا', 'تموينات', 'سوبرماركت', 'ماركت'] },
+    { cat: 'سناكات وبقالة', keys: ['عصير', 'مقلية', 'مسحب', 'توت', 'كيك', 'بطاطس', 'اندومي', 'فطيرة', 'يغمش', 'شيبس', 'بسكويت', 'شوكول', 'بيبسي', 'مشروب', 'ساندو', 'برجر', 'شاورما', 'فول', 'تميس'] },
+    { cat: 'مقاضي البيت', keys: ['خبز', 'عيش', 'نعناع', 'بيض', 'حليب', 'تونه', 'تونة', 'مناديل', 'صلصة', 'رز', 'سكر', 'ملح', 'دقيق', 'شاي', 'قهوة', 'شملان', 'ماء', 'مويه', 'دجاج', 'لحم', 'طماط', 'بصل', 'صابون', 'كلور'] }
+  ];
+
+  // Utility helpers
+  const uid = () => 'id_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+
+  const normalizeDigits = (str) =>
+    str.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.');
+
+  const fmtNum = (n) => {
+    const val = Math.round((Number(n) || 0) * 100) / 100;
+    return Number.isInteger(val) ? String(val) : val.toFixed(2).replace(/0$/, '');
+  };
+
+  const escapeHtml = (s) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const todayISO = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const formatDateAr = (iso) => {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const dayName = dt.toLocaleDateString('ar-SA', { weekday: 'long' });
+    return { dayName, short: `${d}/${m}/${y}`, mini: `${d}/${m}` };
+  };
+
+  const detectCategory = (name) => {
+    const lower = (name || '').toLowerCase();
+    for (const rule of CATEGORY_RULES) {
+      if (rule.keys.some((k) => lower.includes(k))) return rule.cat;
+    }
+    return 'أخرى';
+  };
+
+  const getCanonicalCode = (rawCode) => {
+    const clean = rawCode.replace(/\*/g, '').trim().toUpperCase();
+    if (!clean) return '';
+    return clean;
+  };
+
+  const getAccountDisplay = (code) => {
+    if (code === '__SHARED__') return { label: 'عام / مشترك', color: SHARED_COLOR, code: '__SHARED__' };
+    const acc = state.accounts[code];
+    if (acc) return acc;
+    return { code, label: code, color: PALETTE[code.charCodeAt(0) % PALETTE.length] };
+  };
+
+  // Smart Arabic Free-Text Parser
+  function parseDateLine(line) {
+    const s = normalizeDigits(line).trim();
+    let m = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{2,4})$/);
+    if (m) {
+      const day = Number(m[1]);
+      const month = Number(m[2]);
+      let year = Number(m[3]);
+      if (year < 100) year += 2000;
+      if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+    }
+    m = s.match(/^(\d{4})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
+    if (m) {
+      const year = Number(m[1]);
+      const month = Number(m[2]);
+      const day = Number(m[3]);
+      if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+    }
+    return null;
+  }
+
+  function parseExpenseLine(rawLine, currentDate) {
+    const cleaned = normalizeDigits(rawLine)
+      .replace(/\u00A0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!cleaned) return null;
+
+    const flags = [];
+    let working = cleaned;
+
+    // Separate stuck Latin codes & numbers: e.g. "1.5YY", "2ZZ", "ZZ1", "YY2", "ZZ*"
+    working = working.replace(/([A-Za-z]+\*?)(\d+(?:\.\d+)?)/g, '$1 $2');
+    working = working.replace(/(\d+(?:\.\d+)?)([A-Za-z]+\*?)/g, '$1 $2');
+
+    // Separate stuck Arabic code/item and Latin code: e.g. "توتZZ" -> "توت ZZ"
+    working = working.replace(/([\u0600-\u06FF])([A-Za-z]+)/g, '$1 $2');
+    working = working.replace(/([A-Za-z]+\*?)([\u0600-\u06FF])/g, '$1 $2');
+
+    // Handle typo like "5ث" (number immediately followed by a single stray Arabic letter)
+    working = working.replace(/(^|\s)(\d+(?:\.\d+)?)([\u0600-\u06FF])(?=\s|$)/g, (_, pre, num, ch) => {
+      flags.push(`تم تفسير «${num}${ch}» كـ ${num}`);
+      return `${pre}${num}`;
+    });
+
+    const tokens = working.split(/\s+/).filter(Boolean);
+    const tags = [];
+    const nameParts = [];
+    let price = null;
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+
+      // Latin tag code (1 to 5 chars, optional *)
+      if (/^[A-Za-z]{1,5}\*?$/.test(tok)) {
+        const hadStar = tok.includes('*');
+        const code = getCanonicalCode(tok);
+        if (hadStar) {
+          flags.push(`رمز غير معتاد «${tok}» — دُمج مع ${code}`);
+        }
+        if (!tags.includes(code)) tags.push(code);
+        continue;
+      }
+
+      // Numeric price
+      if (/^\d+(?:\.\d+)?$/.test(tok)) {
+        if (price === null) {
+          price = parseFloat(tok);
+          continue;
+        }
+      }
+
+      // Arabic word price
+      if (price === null) {
+        if (tok === 'ريالين') { price = 2; continue; }
+        if ((tok === 'نص' || tok === 'نصف') && tokens[i + 1] === 'ريال') { price = 0.5; i++; continue; }
+        if (tok === 'ربع' && tokens[i + 1] === 'ريال') { price = 0.25; i++; continue; }
+        if (tok === 'ريال' || tok === 'ر.س') { price = 1; continue; }
+      }
+
+      // Skip standalone currency word after a number was found
+      if ((tok === 'ريال' || tok === 'ر.س' || tok === 'رس') && price !== null) {
+        continue;
+      }
+
+      nameParts.push(tok);
+    }
+
+    const name = nameParts.join(' ').trim();
+    if (!name && price === null) return null;
+
+    if (price === null) {
+      price = 0;
+      flags.push('سعر مفقود — يرجى التعديل');
+    }
+
+    return {
+      id: uid(),
+      date: currentDate || todayISO(),
+      name: name || 'بند بدون اسم',
+      price: Math.round(price * 100) / 100,
+      tags,
+      category: detectCategory(name),
+      note: '',
+      raw: rawLine.trim(),
+      flags,
+      reviewed: false
+    };
+  }
+
+  function detectDuplicates(items) {
+    const dayKeyCount = new Map();
+    const highValueMap = new Map();
+
+    // Clone flags cleanly (keep non-duplicate parse flags)
+    const cleanItems = items.map((it) => ({
+      ...it,
+      flags: (it.flags || []).filter((f) => !f.startsWith('احتمال تكرار') && !f.startsWith('تكرر بنفس اليوم'))
+    }));
+
+    for (const it of cleanItems) {
+      const normName = it.name.trim().replace(/\s+/g, ' ');
+      const tagsKey = [...(it.tags || [])].sort().join('+');
+      const dKey = `${it.date}|${normName}|${it.price}|${tagsKey}`;
+      dayKeyCount.set(dKey, (dayKeyCount.get(dKey) || 0) + 1);
+
+      if (it.price >= 20) {
+        const hKey = `${normName}|${it.price}`;
+        if (!highValueMap.has(hKey)) highValueMap.set(hKey, []);
+        highValueMap.get(hKey).push(it);
+      }
+    }
+
+    for (const it of cleanItems) {
+      if (it.reviewed) continue;
+      const normName = it.name.trim().replace(/\s+/g, ' ');
+      const tagsKey = [...(it.tags || [])].sort().join('+');
+      const dKey = `${it.date}|${normName}|${it.price}|${tagsKey}`;
+      if (dayKeyCount.get(dKey) > 1) {
+        it.flags.push('تكرر بنفس اليوم — تأكد من العدد');
+      }
+
+      if (it.price >= 20) {
+        const hKey = `${normName}|${it.price}`;
+        const matches = highValueMap.get(hKey) || [];
+        const dt = new Date(it.date + 'T00:00:00');
+        const otherClose = matches.find((o) => {
+          if (o.id === it.id || o.date === it.date) return false;
+          const odt = new Date(o.date + 'T00:00:00');
+          const diffDays = Math.abs(dt - odt) / 86400000;
+          return diffDays <= 3;
+        });
+        if (otherClose) {
+          const otherFmt = formatDateAr(otherClose.date).mini;
+          it.flags.push(`احتمال تكرار مع يوم ${otherFmt}`);
+        }
+      }
+    }
+
+    return cleanItems;
+  }
+
+  function parseBulkText(text, fallbackDate) {
+    const lines = text.split(/\r?\n/);
+    let currentDate = fallbackDate || todayISO();
+    const parsed = [];
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const d = parseDateLine(trimmed);
+      if (d) {
+        currentDate = d;
+        continue;
+      }
+      const item = parseExpenseLine(trimmed, currentDate);
+      if (item) parsed.push(item);
+    }
+
+    return detectDuplicates(parsed);
+  }
+
+  // State Management
+  function createInitialState() {
+    const sampleItems = parseBulkText(SAMPLE_RAW_TEXT, '2026-09-29');
+    return {
+      items: sampleItems,
+      accounts: structuredClone(DEFAULT_ACCOUNTS),
+      settings: {
+        theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+        splitCompound: true,
+        untaggedMode: 'shared_bucket' // or 'split_core'
+      }
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return createInitialState();
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.items)) return createInitialState();
+      return {
+        items: parsed.items,
+        accounts: parsed.accounts && Object.keys(parsed.accounts).length ? parsed.accounts : structuredClone(DEFAULT_ACCOUNTS),
+        settings: {
+          theme: parsed.settings?.theme || 'light',
+          splitCompound: parsed.settings?.splitCompound !== false,
+          untaggedMode: parsed.settings?.untaggedMode || 'shared_bucket'
+        }
+      };
+    } catch {
+      return createInitialState();
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      console.warn('Could not save state', e);
+    }
+  }
+
+  let state = loadState();
+  let activeTagFilter = 'ALL'; // 'ALL', '__SHARED__', '__FLAGGED__', or code
+  let activePeriod = 'ALL'; // 'ALL', '7D', 'YYYY-MM'
+  let searchQuery = '';
+  let pendingParsed = [];
+  let deferredInstallPrompt = null;
+
+  // Ensure every tag appearing in items exists in accounts
+  function syncAccountsFromItems(items) {
+    let added = 0;
+    for (const it of items) {
+      for (const code of it.tags || []) {
+        if (!state.accounts[code]) {
+          state.accounts[code] = {
+            code,
+            label: code,
+            color: PALETTE[Object.keys(state.accounts).length % PALETTE.length],
+            core: false
+          };
+          added++;
+        }
+      }
+    }
+    return added;
+  }
+
+  // Aggregation helper respecting settings
+  function computeBreakdown(items) {
+    const byTag = new Map();
+    const byCategory = new Map();
+    const byDay = new Map();
+    const byItem = new Map();
+    let grandTotal = 0;
+
+    const coreCodes = Object.values(state.accounts)
+      .filter((a) => a.core)
+      .map((a) => a.code);
+
+    const addTag = (k, val) => byTag.set(k, (byTag.get(k) || 0) + val);
+
+    for (const it of items) {
+      const p = Number(it.price) || 0;
+      grandTotal += p;
+
+      byDay.set(it.date, (byDay.get(it.date) || 0) + p);
+      const cat = it.category || 'أخرى';
+      byCategory.set(cat, (byCategory.get(cat) || 0) + p);
+      const nm = it.name.trim();
+      byItem.set(nm, (byItem.get(nm) || 0) + p);
+
+      const tags = it.tags || [];
+      if (tags.length === 0) {
+        if (state.settings.untaggedMode === 'split_core' && coreCodes.length > 0) {
+          const share = p / coreCodes.length;
+          coreCodes.forEach((c) => addTag(c, share));
+        } else {
+          addTag('__SHARED__', p);
+        }
+      } else if (tags.length === 1) {
+        addTag(tags[0], p);
+      } else {
+        if (state.settings.splitCompound) {
+          const share = p / tags.length;
+          tags.forEach((c) => addTag(c, share));
+        } else {
+          addTag(tags.join(' '), p);
+        }
+      }
+    }
+
+    return { grandTotal, byTag, byCategory, byDay, byItem };
+  }
+
+  // Toast helper
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  // Theme
+  function applyTheme() {
+    const t = state.settings.theme;
+    document.documentElement.setAttribute('data-theme', t);
+    document.getElementById('themeIconMoon').classList.toggle('hidden', t === 'dark');
+    document.getElementById('themeIconSun').classList.toggle('hidden', t !== 'dark');
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', t === 'dark' ? '#0c1413' : '#0f766e');
+  }
+
+  // Filtering helpers
+  function getFilteredItems() {
+    const q = searchQuery.trim().toLowerCase();
+    return state.items.filter((it) => {
+      if (activeTagFilter === '__SHARED__' && it.tags.length > 0) return false;
+      if (activeTagFilter === '__FLAGGED__' && (it.reviewed || !it.flags?.length)) return false;
+      if (activeTagFilter !== 'ALL' && activeTagFilter !== '__SHARED__' && activeTagFilter !== '__FLAGGED__') {
+        if (!it.tags.includes(activeTagFilter)) return false;
+      }
+      if (q) {
+        const hay = `${it.name} ${it.date} ${it.category} ${it.tags.join(' ')} ${it.note || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function getPeriodItems() {
+    if (activePeriod === 'ALL') return state.items;
+    if (activePeriod === '7D') {
+      const dates = [...new Set(state.items.map((i) => i.date))].sort();
+      const latest = dates[dates.length - 1];
+      if (!latest) return [];
+      const cutoff = new Date(latest + 'T00:00:00');
+      cutoff.setDate(cutoff.getDate() - 6);
+      return state.items.filter((i) => new Date(i.date + 'T00:00:00') >= cutoff);
+    }
+    return state.items.filter((i) => i.date.startsWith(activePeriod));
+  }
+
+  // Rendering: Ledger View
+  function renderLedger() {
+    const allBreakdown = computeBreakdown(state.items);
+    const daysSet = new Set(state.items.map((i) => i.date));
+
+    document.getElementById('heroTotal').textContent = fmtNum(allBreakdown.grandTotal);
+    document.getElementById('heroCount').textContent = state.items.length;
+    document.getElementById('heroDays').textContent = daysSet.size;
+    document.getElementById('headerSub').textContent = `${state.items.length} بند • ${daysSet.size} أيام`;
+
+    // Stacked bar & legend
+    const entries = [...allBreakdown.byTag.entries()].sort((a, b) => b[1] - a[1]);
+    const barEl = document.getElementById('heroBreakdownBar');
+    const legEl = document.getElementById('heroLegend');
+    barEl.innerHTML = '';
+    legEl.innerHTML = '';
+
+    if (allBreakdown.grandTotal > 0) {
+      for (const [k, val] of entries.slice(0, 6)) {
+        const pct = Math.max(2, (val / allBreakdown.grandTotal) * 100);
+        const info = k.includes(' ')
+          ? { label: k, color: '#0ea5e9' }
+          : getAccountDisplay(k);
+        const color = k === '__SHARED__' ? '#99f6e4' : info.color;
+
+        const seg = document.createElement('div');
+        seg.className = 'stacked-seg';
+        seg.style.width = `${pct}%`;
+        seg.style.background = color;
+        barEl.appendChild(seg);
+
+        const li = document.createElement('span');
+        li.className = 'mini-legend-item';
+        li.innerHTML = `<span class="legend-dot" style="background:${color}"></span>${escapeHtml(info.label)}: ${fmtNum(val)}`;
+        legEl.appendChild(li);
+      }
+    }
+
+    // Review banner
+    const flaggedItems = state.items.filter((i) => !i.reviewed && i.flags?.length);
+    const banner = document.getElementById('reviewBanner');
+    if (flaggedItems.length > 0 && activeTagFilter !== '__FLAGGED__') {
+      banner.classList.remove('hidden');
+      document.getElementById('reviewTitle').textContent = `${flaggedItems.length} بنود تحتاج مراجعة سريعة`;
+      const preview = [...new Set(flaggedItems.map((f) => f.flags[0]))].slice(0, 2).join(' • ');
+      document.getElementById('reviewDesc').textContent = preview;
+    } else {
+      banner.classList.add('hidden');
+    }
+
+    // Filter chips
+    const strip = document.getElementById('tagFilterStrip');
+    const usedCodes = [...new Set(state.items.flatMap((i) => i.tags))].sort();
+    let chipsHtml = `<button class="chip ${activeTagFilter === 'ALL' ? 'active' : ''}" data-filter="ALL">الكل (${state.items.length})</button>`;
+    if (flaggedItems.length > 0) {
+      chipsHtml += `<button class="chip chip-warn ${activeTagFilter === '__FLAGGED__' ? 'active' : ''}" data-filter="__FLAGGED__">للمراجعة (${flaggedItems.length})</button>`;
+    }
+    const sharedCount = state.items.filter((i) => i.tags.length === 0).length;
+    if (sharedCount > 0) {
+      chipsHtml += `<button class="chip ${activeTagFilter === '__SHARED__' ? 'active' : ''}" data-filter="__SHARED__"><span class="chip-dot" style="background:${SHARED_COLOR}"></span>عام / مشترك</button>`;
+    }
+    for (const c of usedCodes) {
+      const acc = getAccountDisplay(c);
+      chipsHtml += `<button class="chip ${activeTagFilter === c ? 'active' : ''}" data-filter="${escapeHtml(c)}"><span class="chip-dot" style="background:${acc.color}"></span>${escapeHtml(acc.label)}</button>`;
+    }
+    strip.innerHTML = chipsHtml;
+    strip.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTagFilter = btn.dataset.filter;
+        renderLedger();
+      });
+    });
+
+    // Grouped days
+    const filtered = getFilteredItems();
+    const listEl = document.getElementById('ledgerList');
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="empty-state"><strong>لا توجد بنود مطابقة</strong><p class="small">أضف بندًا سريعًا بالأعلى أو استخدم تبويب «لصق ذكي» لإضافة قائمة كاملة.</p></div>`;
+      return;
+    }
+
+    const groups = new Map();
+    for (const it of filtered) {
+      if (!groups.has(it.date)) groups.set(it.date, []);
+      groups.get(it.date).push(it);
+    }
+
+    const sortedDates = [...groups.keys()].sort((a, b) => b.localeCompare(a));
+    listEl.innerHTML = sortedDates.map((date) => {
+      const dayItems = groups.get(date);
+      const dayTotal = dayItems.reduce((s, x) => s + (Number(x.price) || 0), 0);
+      const dInfo = formatDateAr(date);
+
+      const rowsHtml = dayItems.map((it) => {
+        const hasFlag = !it.reviewed && it.flags?.length;
+        const tagsHtml = it.tags.length === 0
+          ? `<span class="tag-pill" style="background:${SHARED_COLOR}">مشترك</span>`
+          : it.tags.map((c) => {
+              const acc = getAccountDisplay(c);
+              return `<span class="tag-pill" style="background:${acc.color}">${escapeHtml(acc.label)}</span>`;
+            }).join('');
+        const flagHtml = hasFlag
+          ? `<span class="flag-pill">⚠ ${escapeHtml(it.flags[0])}</span>`
+          : '';
+
+        return `
+          <div class="item-row ${hasFlag ? 'has-flag' : ''}" data-id="${escapeHtml(it.id)}">
+            <div class="item-main">
+              <div class="item-title-line">
+                <span class="item-name">${escapeHtml(it.name)}</span>
+                ${tagsHtml}
+              </div>
+              <div class="item-meta">
+                <span>${escapeHtml(it.category || 'أخرى')}</span>
+                ${it.note ? `<span>• ${escapeHtml(it.note)}</span>` : ''}
+                ${flagHtml}
+              </div>
+            </div>
+            <div class="item-price">${fmtNum(it.price)} <small>ر.س</small></div>
+          </div>`;
+      }).join('');
+
+      return `
+        <article class="day-card">
+          <div class="day-head">
+            <div class="day-head-title">
+              <span>${escapeHtml(dInfo.dayName)}</span>
+              <span class="day-head-date">${escapeHtml(dInfo.short)}</span>
+            </div>
+            <span class="day-total">${fmtNum(dayTotal)} ر.س</span>
+          </div>
+          ${rowsHtml}
+        </article>`;
+    }).join('');
+
+    listEl.querySelectorAll('.item-row').forEach((row) => {
+      row.addEventListener('click', () => openEditModal(row.dataset.id));
+    });
+  }
+
+  // Rendering: Reports View
+  function renderReports() {
+    const months = [...new Set(state.items.map((i) => i.date.slice(0, 7)))].sort().reverse();
+    const pStrip = document.getElementById('periodStrip');
+    let pHtml = `<button class="chip ${activePeriod === 'ALL' ? 'active' : ''}" data-period="ALL">الكل</button>`;
+    pHtml += `<button class="chip ${activePeriod === '7D' ? 'active' : ''}" data-period="7D">آخر 7 أيام</button>`;
+    for (const m of months) {
+      pHtml += `<button class="chip ${activePeriod === m ? 'active' : ''}" data-period="${m}">${m}</button>`;
+    }
+    pStrip.innerHTML = pHtml;
+    pStrip.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activePeriod = btn.dataset.period;
+        renderReports();
+      });
+    });
+
+    document.getElementById('splitCompoundToggle').checked = state.settings.splitCompound;
+
+    const items = getPeriodItems();
+    const bd = computeBreakdown(items);
+    document.getElementById('reportGrandTotal').textContent = `${fmtNum(bd.grandTotal)} ر.س`;
+
+    // By tag
+    const tagEl = document.getElementById('reportByTag');
+    const tagEntries = [...bd.byTag.entries()].sort((a, b) => b[1] - a[1]);
+    if (tagEntries.length === 0) {
+      tagEl.innerHTML = `<p class="muted small">لا توجد بيانات في هذه الفترة.</p>`;
+    } else {
+      const maxVal = tagEntries[0][1] || 1;
+      tagEl.innerHTML = tagEntries.map(([k, v]) => {
+        const info = k.includes(' ') ? { label: k, color: '#0ea5e9' } : getAccountDisplay(k);
+        const pct = bd.grandTotal > 0 ? Math.round((v / bd.grandTotal) * 100) : 0;
+        const barW = Math.max(3, (v / maxVal) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span class="bar-label"><span class="legend-dot" style="background:${info.color}"></span>${escapeHtml(info.label)}</span>
+              <span class="bar-val">${fmtNum(v)} ر.س <small>(${pct}%)</small></span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${barW}%;background:${info.color}"></div></div>
+          </div>`;
+      }).join('');
+    }
+
+    // Daily Chart
+    const dayEntries = [...bd.byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const chartEl = document.getElementById('dailyChart');
+    if (dayEntries.length === 0) {
+      chartEl.innerHTML = `<p class="muted small">لا توجد أيام مسجلة.</p>`;
+      document.getElementById('reportDailyAvg').textContent = '';
+    } else {
+      const maxDay = Math.max(...dayEntries.map((d) => d[1]), 1);
+      const avg = bd.grandTotal / dayEntries.length;
+      document.getElementById('reportDailyAvg').textContent = `المتوسط اليومي: ${fmtNum(avg)} ر.س`;
+      chartEl.innerHTML = `<div class="chart-bars">${dayEntries.map(([date, val]) => {
+        const h = Math.max(5, Math.round((val / maxDay) * 112));
+        return `
+          <div class="chart-col">
+            <span class="chart-col-val">${fmtNum(val)}</span>
+            <div class="chart-col-bar" style="height:${h}px"></div>
+            <span class="chart-col-date">${formatDateAr(date).mini}</span>
+          </div>`;
+      }).join('')}</div>`;
+    }
+
+    // Categories
+    const catEl = document.getElementById('reportByCategory');
+    const catEntries = [...bd.byCategory.entries()].sort((a, b) => b[1] - a[1]);
+    const catColors = ['#0f766e', '#d97706', '#2563eb', '#7c3aed', '#64748b'];
+    catEl.innerHTML = catEntries.length === 0
+      ? `<p class="muted small">لا توجد تصنيفات.</p>`
+      : catEntries.map(([c, v], idx) => {
+          const pct = bd.grandTotal > 0 ? Math.round((v / bd.grandTotal) * 100) : 0;
+          const color = catColors[idx % catColors.length];
+          return `
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span class="bar-label">${escapeHtml(c)}</span>
+                <span class="bar-val">${fmtNum(v)} <small>(${pct}%)</small></span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%;background:${color}"></div></div>
+            </div>`;
+        }).join('');
+
+    // Top Items
+    const topEl = document.getElementById('reportTopItems');
+    const topEntries = [...bd.byItem.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
+    topEl.innerHTML = topEntries.length === 0
+      ? `<p class="muted small">لا توجد أصناف.</p>`
+      : topEntries.map(([nm, v], idx) => `
+          <div class="rank-row">
+            <span><span class="rank-num">${idx + 1}</span>${escapeHtml(nm)}</span>
+            <strong>${fmtNum(v)} ر.س</strong>
+          </div>`).join('');
+
+    // WhatsApp settlement text
+    const waText = buildWhatsappSummary(items, bd);
+    document.getElementById('whatsappPreview').textContent = waText;
+  }
+
+  function buildWhatsappSummary(items, bd) {
+    if (items.length === 0) return 'لا توجد بنود في هذه الفترة.';
+    const dates = [...new Set(items.map((i) => i.date))].sort();
+    const from = formatDateAr(dates[0]).short;
+    const to = formatDateAr(dates[dates.length - 1]).short;
+    const lines = [
+      `📊 *ملخص مصروفات فَرْز*`,
+      `الفترة: ${from} ← ${to} (${dates.length} أيام • ${items.length} بند)`,
+      `━━━━━━━━━━━━━━━━`
+    ];
+
+    const tagEntries = [...bd.byTag.entries()].sort((a, b) => b[1] - a[1]);
+    for (const [k, v] of tagEntries) {
+      const label = k.includes(' ') ? k : getAccountDisplay(k).label;
+      lines.push(`• ${label}: *${fmtNum(v)} ر.س*`);
+    }
+
+    lines.push(`━━━━━━━━━━━━━━━━`);
+    lines.push(`💰 *الإجمالي الكلي: ${fmtNum(bd.grandTotal)} ر.س*`);
+
+    const flagged = items.filter((i) => !i.reviewed && i.flags?.length);
+    if (flagged.length > 0) {
+      lines.push('');
+      lines.push(`⚠️ *ملاحظات للمراجعة (${flagged.length}):*`);
+      flagged.slice(0, 5).forEach((f) => {
+        lines.push(`- ${formatDateAr(f.date).mini} | ${f.name} (${fmtNum(f.price)}): ${f.flags[0]}`);
+      });
+    }
+
+    return lines.join('\n');
+  }
+
+  // Rendering: Settings View
+  function renderSettings() {
+    const editor = document.getElementById('accountsEditor');
+    const codes = Object.keys(state.accounts).sort();
+    editor.innerHTML = codes.map((c) => {
+      const acc = state.accounts[c];
+      return `
+        <div class="acc-row" data-code="${escapeHtml(c)}">
+          <input type="color" class="acc-color" value="${escapeHtml(acc.color)}" aria-label="لون ${escapeHtml(c)}" />
+          <div class="acc-code-badge">${escapeHtml(c)}</div>
+          <input type="text" class="acc-label-input" value="${escapeHtml(acc.label)}" placeholder="الاسم" />
+          <button type="button" class="icon-btn acc-del-btn" title="حذف الرمز">×</button>
+        </div>`;
+    }).join('');
+
+    editor.querySelectorAll('.acc-row').forEach((row) => {
+      const code = row.dataset.code;
+      row.querySelector('.acc-color').addEventListener('input', (e) => {
+        state.accounts[code].color = e.target.value;
+        saveState();
+        renderAll();
+      });
+      row.querySelector('.acc-label-input').addEventListener('change', (e) => {
+        state.accounts[code].label = e.target.value.trim() || code;
+        saveState();
+        renderLedger();
+        renderReports();
+        showToast('تم تحديث اسم الحساب');
+      });
+      row.querySelector('.acc-del-btn').addEventListener('click', () => {
+        delete state.accounts[code];
+        saveState();
+        renderAll();
+      });
+    });
+
+    // Untagged radio
+    document.querySelectorAll('input[name="untaggedMode"]').forEach((r) => {
+      r.checked = r.value === state.settings.untaggedMode;
+    });
+
+    const pWrap = document.getElementById('sharedParticipantsWrap');
+    pWrap.classList.toggle('hidden', state.settings.untaggedMode !== 'split_core');
+    pWrap.innerHTML = codes.map((c) => {
+      const acc = state.accounts[c];
+      return `<button type="button" class="chip ${acc.core ? 'active' : ''}" data-core="${escapeHtml(c)}">${escapeHtml(acc.label)}</button>`;
+    }).join('');
+    pWrap.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = btn.dataset.core;
+        state.accounts[c].core = !state.accounts[c].core;
+        saveState();
+        renderSettings();
+        renderReports();
+      });
+    });
+  }
+
+  function renderAll() {
+    applyTheme();
+    renderLedger();
+    renderReports();
+    renderSettings();
+  }
+
+  // Edit Modal
+  function openEditModal(id) {
+    const it = state.items.find((x) => x.id === id);
+    if (!it) return;
+    document.getElementById('editItemId').value = it.id;
+    document.getElementById('editItemName').value = it.name;
+    document.getElementById('editItemPrice').value = it.price;
+    document.getElementById('editItemDate').value = it.date;
+    document.getElementById('editItemTags').value = (it.tags || []).join(' ');
+    document.getElementById('editItemCategory').value = it.category || 'أخرى';
+    document.getElementById('editItemNote').value = it.note || '';
+
+    const flagBox = document.getElementById('editFlagBox');
+    if (!it.reviewed && it.flags?.length) {
+      flagBox.classList.remove('hidden');
+      document.getElementById('editFlagText').textContent = it.flags.join(' • ');
+    } else {
+      flagBox.classList.add('hidden');
+    }
+
+    document.getElementById('editModal').classList.remove('hidden');
+  }
+
+  function closeEditModal() {
+    document.getElementById('editModal').classList.add('hidden');
+  }
+
+  // Navigation
+  function switchView(viewName) {
+    document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+    document.getElementById(`view-${viewName}`).classList.add('active');
+    document.querySelectorAll('.nav-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === viewName);
+    });
+    if (viewName === 'reports') renderReports();
+    if (viewName === 'settings') renderSettings();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // Preview rendering for Smart Paste
+  function renderParsePreview() {
+    const card = document.getElementById('parsePreviewCard');
+    if (pendingParsed.length === 0) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    const total = pendingParsed.reduce((s, i) => s + i.price, 0);
+    const datesCount = new Set(pendingParsed.map((i) => i.date)).size;
+    const flagged = pendingParsed.filter((i) => i.flags?.length);
+
+    document.getElementById('previewSummaryTitle').textContent = `تم استخراج ${pendingParsed.length} بندًا (${datesCount} أيام)`;
+    document.getElementById('previewSummarySub').textContent = `الإجمالي: ${fmtNum(total)} ر.س`;
+
+    const warnEl = document.getElementById('parseWarnings');
+    if (flagged.length > 0) {
+      warnEl.classList.remove('hidden');
+      warnEl.innerHTML = flagged.slice(0, 6).map((f) =>
+        `<div class="warn-item"><strong>${formatDateAr(f.date).mini} — ${escapeHtml(f.name)}:</strong> ${escapeHtml(f.flags.join(' • '))}</div>`
+      ).join('');
+    } else {
+      warnEl.classList.add('hidden');
+    }
+
+    document.getElementById('parsePreviewList').innerHTML = pendingParsed.map((it) => {
+      const tagsHtml = it.tags.length === 0
+        ? `<span class="tag-pill" style="background:${SHARED_COLOR}">مشترك</span>`
+        : it.tags.map((c) => `<span class="tag-pill" style="background:${getAccountDisplay(c).color}">${escapeHtml(c)}</span>`).join('');
+      return `
+        <div class="preview-row ${it.flags?.length ? 'flagged' : ''}">
+          <span class="preview-date">${formatDateAr(it.date).mini}</span>
+          <span>${escapeHtml(it.name)} ${it.flags?.length ? '⚠️' : ''}</span>
+          <span>${tagsHtml}</span>
+          <span class="preview-price">${fmtNum(it.price)} ر.س</span>
+        </div>`;
+    }).join('');
+  }
+
+  // Export CSV (Excel friendly with UTF-8 BOM)
+  function exportCSV() {
+    const items = getPeriodItems();
+    const header = ['التاريخ', 'الصنف', 'السعر', 'الرموز', 'التصنيف', 'ملاحظات', 'تنبيه'];
+    const rows = items.map((i) => [
+      i.date,
+      i.name,
+      fmtNum(i.price),
+      i.tags.length ? i.tags.join(' ') : 'مشترك',
+      i.category || '',
+      i.note || '',
+      (!i.reviewed && i.flags?.length) ? i.flags.join(' | ') : ''
+    ]);
+    const csv = '\uFEFF' + [header, ...rows]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `farz-expenses-${todayISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('تم تصدير ملف Excel (CSV)');
+  }
+
+  // Wire up events
+  function bindEvents() {
+    // Bottom nav
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    // Theme toggle
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyTheme();
+    });
+
+    // Review banner filter button
+    document.getElementById('reviewFilterBtn').addEventListener('click', () => {
+      activeTagFilter = '__FLAGGED__';
+      renderLedger();
+    });
+
+    // Quick add
+    document.getElementById('quickAddForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('quickAddInput');
+      const val = input.value.trim();
+      if (!val) return;
+      const latestDate = state.items.length
+        ? [...state.items].sort((a, b) => b.date.localeCompare(a.date))[0].date
+        : todayISO();
+      const item = parseExpenseLine(val, latestDate);
+      if (!item) {
+        showToast('تعذّر قراءة البند — جرّب مثل: مسحب YY 2');
+        return;
+      }
+      state.items.push(item);
+      syncAccountsFromItems([item]);
+      state.items = detectDuplicates(state.items);
+      saveState();
+      input.value = '';
+      renderAll();
+      showToast(`تمت إضافة: ${item.name} (${fmtNum(item.price)} ر.س)`);
+    });
+
+    // Search
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderLedger();
+    });
+
+    // Smart paste
+    document.getElementById('parseBtn').addEventListener('click', () => {
+      const txt = document.getElementById('pasteInput').value.trim();
+      if (!txt) { showToast('الصق نصًا أولًا للتحليل'); return; }
+      pendingParsed = parseBulkText(txt, todayISO());
+      if (pendingParsed.length === 0) {
+        showToast('لم يتم العثور على بنود قابلة للفرز');
+        return;
+      }
+      renderParsePreview();
+      document.getElementById('parsePreviewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    document.getElementById('loadSampleTextBtn').addEventListener('click', () => {
+      document.getElementById('pasteInput').value = SAMPLE_RAW_TEXT;
+      pendingParsed = parseBulkText(SAMPLE_RAW_TEXT, '2026-09-29');
+      renderParsePreview();
+      showToast('تم تحميل المثال وتحليله');
+    });
+
+    document.getElementById('clearPasteBtn').addEventListener('click', () => {
+      document.getElementById('pasteInput').value = '';
+      pendingParsed = [];
+      renderParsePreview();
+    });
+
+    document.getElementById('commitParsedBtn').addEventListener('click', () => {
+      if (!pendingParsed.length) return;
+      const replace = document.getElementById('replaceModeToggle').checked;
+      state.items = replace ? [...pendingParsed] : [...state.items, ...pendingParsed];
+      syncAccountsFromItems(pendingParsed);
+      state.items = detectDuplicates(state.items);
+      saveState();
+      const count = pendingParsed.length;
+      pendingParsed = [];
+      document.getElementById('pasteInput').value = '';
+      document.getElementById('replaceModeToggle').checked = false;
+      renderParsePreview();
+      renderAll();
+      switchView('ledger');
+      showToast(`تم اعتماد ${count} بندًا بنجاح ✓`);
+    });
+
+    // Reports controls
+    document.getElementById('splitCompoundToggle').addEventListener('change', (e) => {
+      state.settings.splitCompound = e.target.checked;
+      saveState();
+      renderLedger();
+      renderReports();
+    });
+
+    document.getElementById('copyWhatsappBtn').addEventListener('click', async () => {
+      const txt = document.getElementById('whatsappPreview').textContent;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('تم نسخ ملخص الواتساب ✓');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('تم نسخ الملخص ✓');
+      }
+    });
+
+    document.getElementById('shareWhatsappBtn').addEventListener('click', async () => {
+      const txt = document.getElementById('whatsappPreview').textContent;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'ملخص مصروفات فَرْز', text: txt });
+        } catch { /* cancelled */ }
+      } else {
+        window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
+      }
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
+
+    // Settings: add account
+    document.getElementById('addAccountForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = getCanonicalCode(document.getElementById('newAccCode').value);
+      const label = document.getElementById('newAccName').value.trim();
+      if (!code || !label) return;
+      state.accounts[code] = {
+        code,
+        label,
+        color: PALETTE[Object.keys(state.accounts).length % PALETTE.length],
+        core: true
+      };
+      document.getElementById('newAccCode').value = '';
+      document.getElementById('newAccName').value = '';
+      saveState();
+      renderAll();
+      showToast(`تم إضافة الحساب: ${label}`);
+    });
+
+    document.querySelectorAll('input[name="untaggedMode"]').forEach((r) => {
+      r.addEventListener('change', (e) => {
+        state.settings.untaggedMode = e.target.value;
+        saveState();
+        renderSettings();
+        renderReports();
+        renderLedger();
+      });
+    });
+
+    // Backup / restore / reset
+    document.getElementById('backupJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `farz-backup-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('تم حفظ النسخة الاحتياطية');
+    });
+
+    document.getElementById('restoreJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const restored = JSON.parse(reader.result);
+          if (!Array.isArray(restored.items)) throw new Error('invalid');
+          state = restored;
+          saveState();
+          renderAll();
+          showToast('تمت استعادة البيانات بنجاح ✓');
+        } catch {
+          showToast('ملف النسخة الاحتياطية غير صالح');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      state = createInitialState();
+      activeTagFilter = 'ALL';
+      saveState();
+      renderAll();
+      showToast('تم استرجاع بيانات المثال');
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (!confirm('هل تريد مسح جميع البنود المسجلة؟')) return;
+      state.items = [];
+      saveState();
+      renderAll();
+      showToast('تم مسح السجل');
+    });
+
+    // Edit Modal
+    document.getElementById('editBackdrop').addEventListener('click', closeEditModal);
+    document.getElementById('closeEditBtn').addEventListener('click', closeEditModal);
+
+    document.getElementById('resolveFlagBtn').addEventListener('click', () => {
+      const id = document.getElementById('editItemId').value;
+      const it = state.items.find((x) => x.id === id);
+      if (it) {
+        it.reviewed = true;
+        it.flags = [];
+        saveState();
+        document.getElementById('editFlagBox').classList.add('hidden');
+        renderAll();
+        showToast('تم اعتماد المراجعة ✓');
+      }
+    });
+
+    document.getElementById('editItemForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editItemId').value;
+      const it = state.items.find((x) => x.id === id);
+      if (!it) return;
+      it.name = document.getElementById('editItemName').value.trim();
+      it.price = parseFloat(document.getElementById('editItemPrice').value) || 0;
+      it.date = document.getElementById('editItemDate').value;
+      it.tags = document.getElementById('editItemTags').value
+        .split(/[\s,]+/)
+        .map(getCanonicalCode)
+        .filter(Boolean);
+      it.category = document.getElementById('editItemCategory').value;
+      it.note = document.getElementById('editItemNote').value.trim();
+      syncAccountsFromItems([it]);
+      state.items = detectDuplicates(state.items);
+      saveState();
+      closeEditModal();
+      renderAll();
+      showToast('تم حفظ التعديلات');
+    });
+
+    document.getElementById('duplicateItemBtn').addEventListener('click', () => {
+      const id = document.getElementById('editItemId').value;
+      const it = state.items.find((x) => x.id === id);
+      if (!it) return;
+      state.items.push({ ...structuredClone(it), id: uid(), reviewed: true, flags: [] });
+      saveState();
+      closeEditModal();
+      renderAll();
+      showToast('تم تكرار البند');
+    });
+
+    document.getElementById('deleteItemBtn').addEventListener('click', () => {
+      const id = document.getElementById('editItemId').value;
+      state.items = detectDuplicates(state.items.filter((x) => x.id !== id));
+      saveState();
+      closeEditModal();
+      renderAll();
+      showToast('تم حذف البند');
+    });
+
+    // PWA Install prompt
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById('installBtn').classList.remove('hidden');
+      document.getElementById('installBtnSettings').classList.remove('hidden');
+    });
+
+    const handleInstall = async () => {
+      if (!deferredInstallPrompt) {
+        switchView('settings');
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        document.getElementById('installBtn').classList.add('hidden');
+        document.getElementById('installBtnSettings').classList.add('hidden');
+        showToast('تم تثبيت «فَرْز» على جهازك ✓');
+      }
+      deferredInstallPrompt = null;
+    };
+
+    document.getElementById('installBtn').addEventListener('click', handleInstall);
+    document.getElementById('installBtnSettings').addEventListener('click', handleInstall);
+  }
+
+  // Register Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  // Init
+  bindEvents();
+  renderAll();
+})();
