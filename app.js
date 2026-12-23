@@ -530,6 +530,8 @@
     document.getElementById('heroTotal').textContent = fmtNum(allBreakdown.grandTotal);
     document.getElementById('heroCount').textContent = state.items.length;
     document.getElementById('heroDays').textContent = daysSet.size;
+    const avgEl = document.getElementById('heroAvg');
+    if (avgEl) avgEl.textContent = daysSet.size ? fmtNum(allBreakdown.grandTotal / daysSet.size) : '0';
     document.getElementById('headerSub').textContent = `${state.items.length} بند • ${daysSet.size} أيام`;
 
     // Stacked bar & legend
@@ -716,9 +718,10 @@
     } else {
       const maxDay = Math.max(...dayEntries.map((d) => d[1]), 1);
       const avg = bd.grandTotal / dayEntries.length;
+      const maxBarPx = window.innerWidth >= 1024 ? 175 : 112;
       document.getElementById('reportDailyAvg').textContent = `المتوسط اليومي: ${fmtNum(avg)} ر.س`;
       chartEl.innerHTML = `<div class="chart-bars">${dayEntries.map(([date, val]) => {
-        const h = Math.max(5, Math.round((val / maxDay) * 112));
+        const h = Math.max(6, Math.round((val / maxDay) * maxBarPx));
         return `
           <div class="chart-col">
             <span class="chart-col-val">${fmtNum(val)}</span>
