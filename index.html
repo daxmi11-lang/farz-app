@@ -65,6 +65,7 @@
               <div class="hero-value">
                 <span id="heroTotal">0</span>
                 <small>ر.س</small>
+                <span id="heroUsd" class="hero-usd hidden"></span>
               </div>
             </div>
             <div class="hero-stats">
@@ -72,6 +73,13 @@
               <div><strong id="heroDays">0</strong><span>أيام</span></div>
               <div class="desktop-only-stat"><strong id="heroAvg">0</strong><span>متوسط/يوم</span></div>
             </div>
+          </div>
+          <div id="heroBudgetWrap" class="hero-budget hidden" aria-label="سقف المصروف">
+            <div class="hero-budget-top">
+              <span id="heroBudgetText">سقف المصروف</span>
+              <span id="heroBudgetPill" class="budget-pill">0%</span>
+            </div>
+            <div class="hero-budget-track"><div id="heroBudgetFill" class="hero-budget-fill"></div></div>
           </div>
           <div class="hero-bar-wrap">
             <div id="heroBreakdownBar" class="stacked-bar" aria-label="توزيع المصروفات"></div>
@@ -288,6 +296,27 @@
               </label>
             </div>
             <div id="sharedParticipantsWrap" class="chip-strip hidden" style="margin-top: 10px;"></div>
+          </div>
+
+          <!-- Budget Cap & Display Options -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>سقف المصروف وعرض العملة</h2>
+                <p class="muted">حدد سقفًا شهريًا/للفترة لمتابعة نسبة الصرف، أو فعّل عرض المقابل بالدولار (USD).</p>
+              </div>
+            </div>
+            <div class="budget-settings">
+              <label class="field">
+                <span>سقف المصروف (ر.س — اتركه 0 للإخفاء)</span>
+                <input id="budgetCapInput" type="number" min="0" step="10" placeholder="مثال: 1000" />
+              </label>
+              <label class="toggle-row card-compact" style="margin-top: 4px;">
+                <span>إظهار المقابل بالدولار (<code>USD</code>) بجانب الأسعار</span>
+                <input type="checkbox" id="showUsdToggle" />
+              </label>
+              <div id="budgetStatusCard" class="budget-status hidden"></div>
+            </div>
           </div>
 
           <!-- Firebase Cloud Sync -->

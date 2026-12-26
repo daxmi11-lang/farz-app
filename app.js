@@ -115,20 +115,30 @@
   const CATEGORY_RULES = [
     { cat: 'السيارة والوقود', keys: ['وقود', 'بنزين', 'ديزل', 'زيت فرامل', 'زيت مكين', 'فرامل', 'غسيل سيار', 'بنشر', 'كفر', 'بواجي', 'بطارية'] },
     { cat: 'متاجر عامة', keys: ['عالم التوفير', 'هايبر', 'بنده', 'العثيم', 'كارفور', 'ساكو', 'ايكيا', 'تموينات', 'سوبرماركت', 'ماركت'] },
-    { cat: 'سناكات وبقالة', keys: ['عصير', 'مقلية', 'مسحب', 'توت', 'كيك', 'بطاطس', 'اندومي', 'فطيرة', 'يغمش', 'شيبس', 'بسكويت', 'شوكول', 'بيبسي', 'مشروب', 'ساندو', 'برجر', 'شاورما', 'فول', 'تميس'] },
+    { cat: 'سناكات وبقالة', keys: ['عصير', 'مقلية', 'مسحب', 'توت', 'كيك', 'بطاطس', 'اندومي', 'فطيرة', 'يغمش', 'شيبس', 'بسكويت', 'شوكول', 'بيبسي', 'مشروب', 'ساندو', 'برجر', 'شاورما', 'فول', 'تميس', 'معصوب', 'مطبق', 'عريكة', 'فلافل', 'بروست', 'بوفيه', 'كبسة', 'مندي', 'بخاري', 'مظبي', 'مرقوق', 'جريش'] },
     { cat: 'مقاضي البيت', keys: ['خبز', 'عيش', 'نعناع', 'بيض', 'حليب', 'تونه', 'تونة', 'مناديل', 'صلصة', 'رز', 'سكر', 'ملح', 'دقيق', 'شاي', 'قهوة', 'شملان', 'ماء', 'مويه', 'دجاج', 'لحم', 'طماط', 'بصل', 'صابون', 'كلور'] }
   ];
+
+  const SAR_TO_USD = 3.75;
 
   // Utility helpers
   const uid = () => 'id_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 
+  const stripBidi = (str) =>
+    String(str || '')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+      .replace(/\u00A0/g, ' ');
+
   const normalizeDigits = (str) =>
-    str.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.');
+    stripBidi(str).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.');
 
   const fmtNum = (n) => {
     const val = Math.round((Number(n) || 0) * 100) / 100;
     return Number.isInteger(val) ? String(val) : val.toFixed(2).replace(/0$/, '');
   };
+
+  const fmtPrice = (n) => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+  const fmtUsd = (n) => `USD ${((Number(n) || 0) / SAR_TO_USD).toFixed(2)}`;
 
   const escapeHtml = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -171,33 +181,83 @@
   };
 
   // Smart Arabic Free-Text Parser
-  function parseDateLine(line) {
-    const s = normalizeDigits(line).trim();
-    let m = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{2,4})$/);
+  const DATE_TOKEN_RE = /(\d{4}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{1,2}|\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4})/g;
+  const HEADER_NOISE_WORDS = new Set([
+    'مثال', 'نموذج', 'التاريخ', 'تاريخ', 'يوم', 'ليوم', 'بتاريخ',
+    'السبت', 'الاحد', 'الأحد', 'الاثنين', 'الإثنين', 'الثلاثاء', 'الاربعاء', 'الأربعاء', 'الخميس', 'الجمعة',
+    'سبت', 'احد', 'أحد', 'اثنين', 'إثنين', 'ثلاثاء', 'اربعاء', 'أربعاء', 'خميس', 'جمعة',
+    'am', 'pm', 'ص', 'م'
+  ]);
+
+  function toIsoDate(raw) {
+    const s = normalizeDigits(raw).trim();
+    let m = s.match(/^(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})$/);
     if (m) {
       const day = Number(m[1]);
       const month = Number(m[2]);
       let year = Number(m[3]);
       if (year < 100) year += 2000;
-      if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+      if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       }
     }
-    m = s.match(/^(\d{4})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
+    m = s.match(/^(\d{4})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})$/);
     if (m) {
       const year = Number(m[1]);
       const month = Number(m[2]);
       const day = Number(m[3]);
-      if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+      if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       }
     }
     return null;
   }
 
+  function cleanDateRemainder(text) {
+    const stripped = normalizeDigits(text)
+      .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|ص|م)?\b/gi, ' ')
+      .replace(/[\[\]\(\):،,;؛|—–]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!stripped) return '';
+    const tokens = stripped.split(/\s+/).filter((t) => {
+      const cleanTok = t.replace(/[:\-_.]/g, '').toLowerCase();
+      if (!cleanTok) return false;
+      return !HEADER_NOISE_WORDS.has(cleanTok);
+    });
+    return tokens.join(' ').trim();
+  }
+
+  function parseDateLine(line) {
+    const s = normalizeDigits(line).trim();
+    const matches = [...s.matchAll(DATE_TOKEN_RE)];
+    if (matches.length !== 1) return null;
+    const iso = toIsoDate(matches[0][0]);
+    if (!iso) return null;
+    const before = s.slice(0, matches[0].index);
+    const after = s.slice(matches[0].index + matches[0][0].length);
+    const rem = cleanDateRemainder(`${before} ${after}`);
+    if (!rem) return iso;
+    return null;
+  }
+
+  function findDateMatches(line) {
+    const s = normalizeDigits(line);
+    const valid = [];
+    for (const m of s.matchAll(DATE_TOKEN_RE)) {
+      const iso = toIsoDate(m[0]);
+      if (!iso) continue;
+      const prevChar = m.index > 0 ? s[m.index - 1] : ' ';
+      const nextIdx = m.index + m[0].length;
+      const nextChar = nextIdx < s.length ? s[nextIdx] : ' ';
+      if (/\d/.test(prevChar) || /\d/.test(nextChar)) continue;
+      valid.push({ iso, index: m.index, length: m[0].length, raw: m[0] });
+    }
+    return valid;
+  }
+
   function parseExpenseLine(rawLine, currentDate) {
     const cleaned = normalizeDigits(rawLine)
-      .replace(/\u00A0/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -338,20 +398,40 @@
   }
 
   function parseBulkText(text, fallbackDate) {
-    const lines = text.split(/\r?\n/);
+    const normalized = stripBidi(text);
+    const lines = normalized.split(/\r?\n/);
     let currentDate = fallbackDate || todayISO();
     const parsed = [];
 
-    for (const line of lines) {
-      const trimmed = line.trim();
+    for (const rawLine of lines) {
+      const trimmed = normalizeDigits(rawLine).trim();
       if (!trimmed) continue;
-      const d = parseDateLine(trimmed);
-      if (d) {
-        currentDate = d;
+
+      const matches = findDateMatches(trimmed);
+      if (matches.length === 0) {
+        const item = parseExpenseLine(trimmed, currentDate);
+        if (item) parsed.push(item);
         continue;
       }
-      const item = parseExpenseLine(trimmed, currentDate);
-      if (item) parsed.push(item);
+
+      // Text before the very first date on this line (rare) belongs to previous currentDate
+      const beforeFirst = cleanDateRemainder(trimmed.slice(0, matches[0].index));
+      if (beforeFirst) {
+        const preItem = parseExpenseLine(beforeFirst, currentDate);
+        if (preItem) parsed.push(preItem);
+      }
+
+      for (let i = 0; i < matches.length; i++) {
+        const cur = matches[i];
+        currentDate = cur.iso;
+        const nextStart = i + 1 < matches.length ? matches[i + 1].index : trimmed.length;
+        const rawSegment = trimmed.slice(cur.index + cur.length, nextStart);
+        const seg = cleanDateRemainder(rawSegment);
+        if (!seg) continue;
+
+        const item = parseExpenseLine(seg, currentDate);
+        if (item) parsed.push(item);
+      }
     }
 
     return detectDuplicates(parsed);
@@ -366,7 +446,9 @@
       settings: {
         theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
         splitCompound: true,
-        untaggedMode: 'shared_bucket' // or 'split_core'
+        untaggedMode: 'shared_bucket', // or 'split_core'
+        budgetCap: 0,
+        showUsd: true
       }
     };
   }
@@ -383,7 +465,9 @@
         settings: {
           theme: parsed.settings?.theme || 'light',
           splitCompound: parsed.settings?.splitCompound !== false,
-          untaggedMode: parsed.settings?.untaggedMode || 'shared_bucket'
+          untaggedMode: parsed.settings?.untaggedMode || 'shared_bucket',
+          budgetCap: Number(parsed.settings?.budgetCap) || 0,
+          showUsd: parsed.settings?.showUsd !== false
         }
       };
     } catch {
@@ -530,12 +614,43 @@
     const allBreakdown = computeBreakdown(state.items);
     const daysSet = new Set(state.items.map((i) => i.date));
 
-    document.getElementById('heroTotal').textContent = fmtNum(allBreakdown.grandTotal);
+    document.getElementById('heroTotal').textContent = fmtPrice(allBreakdown.grandTotal);
+    const heroUsdEl = document.getElementById('heroUsd');
+    if (heroUsdEl) {
+      if (state.settings.showUsd) {
+        heroUsdEl.textContent = fmtUsd(allBreakdown.grandTotal);
+        heroUsdEl.classList.remove('hidden');
+      } else {
+        heroUsdEl.classList.add('hidden');
+      }
+    }
     document.getElementById('heroCount').textContent = state.items.length;
     document.getElementById('heroDays').textContent = daysSet.size;
     const avgEl = document.getElementById('heroAvg');
     if (avgEl) avgEl.textContent = daysSet.size ? fmtNum(allBreakdown.grandTotal / daysSet.size) : '0';
     document.getElementById('headerSub').textContent = `${state.items.length} بند • ${daysSet.size} أيام`;
+
+    // Budget cap progress bar
+    const cap = Number(state.settings.budgetCap) || 0;
+    const budgetWrap = document.getElementById('heroBudgetWrap');
+    if (budgetWrap) {
+      if (cap > 0) {
+        const pctRaw = (allBreakdown.grandTotal / cap) * 100;
+        const pctDisplay = Math.round(pctRaw);
+        const pctWidth = Math.min(100, Math.max(2, pctRaw));
+        const remaining = cap - allBreakdown.grandTotal;
+        const tone = pctRaw >= 95 ? 'over' : pctRaw >= 75 ? 'warn' : 'ok';
+        budgetWrap.classList.remove('hidden');
+        budgetWrap.className = `hero-budget ${tone}`;
+        document.getElementById('heroBudgetText').textContent = remaining >= 0
+          ? `سقف المصروف: ${fmtNum(cap)} ر.س • المتبقي: ${fmtNum(remaining)} ر.س`
+          : `تجاوزت السقف (${fmtNum(cap)} ر.س) بمقدار ${fmtNum(Math.abs(remaining))} ر.س`;
+        document.getElementById('heroBudgetPill').textContent = `${pctDisplay}%`;
+        document.getElementById('heroBudgetFill').style.width = `${pctWidth}%`;
+      } else {
+        budgetWrap.classList.add('hidden');
+      }
+    }
 
     // Stacked bar & legend
     const entries = [...allBreakdown.byTag.entries()].sort((a, b) => b[1] - a[1]);
@@ -631,6 +746,9 @@
         const flagHtml = hasFlag
           ? `<span class="flag-pill">⚠ ${escapeHtml(it.flags[0])}</span>`
           : '';
+        const usdHtml = state.settings.showUsd
+          ? `<span class="item-usd">${fmtUsd(it.price)}</span>`
+          : '';
 
         return `
           <div class="item-row ${hasFlag ? 'has-flag' : ''}" data-id="${escapeHtml(it.id)}">
@@ -645,7 +763,16 @@
                 ${flagHtml}
               </div>
             </div>
-            <div class="item-price">${fmtNum(it.price)} <small>ر.س</small></div>
+            <div class="item-price-col">
+              <div class="item-price">${fmtPrice(it.price)} <small>ر.س</small></div>
+              ${usdHtml}
+            </div>
+            <div class="item-quick-actions">
+              <button type="button" class="row-action-btn row-edit-btn" data-edit="${escapeHtml(it.id)}" title="تعديل" aria-label="تعديل البند">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              </button>
+              <button type="button" class="row-action-btn row-del-btn" data-del="${escapeHtml(it.id)}" title="حذف سريع" aria-label="حذف البند">×</button>
+            </div>
           </div>`;
       }).join('');
 
@@ -656,14 +783,35 @@
               <span>${escapeHtml(dInfo.dayName)}</span>
               <span class="day-head-date">${escapeHtml(dInfo.short)}</span>
             </div>
-            <span class="day-total">${fmtNum(dayTotal)} ر.س</span>
+            <span class="day-total">${fmtPrice(dayTotal)} ر.س</span>
           </div>
           ${rowsHtml}
         </article>`;
     }).join('');
 
     listEl.querySelectorAll('.item-row').forEach((row) => {
-      row.addEventListener('click', () => openEditModal(row.dataset.id));
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('.row-action-btn')) return;
+        openEditModal(row.dataset.id);
+      });
+    });
+    listEl.querySelectorAll('.row-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openEditModal(btn.dataset.edit);
+      });
+    });
+    listEl.querySelectorAll('.row-del-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.del;
+        const target = state.items.find((x) => x.id === id);
+        if (!target) return;
+        state.items = detectDuplicates(state.items.filter((x) => x.id !== id));
+        saveState();
+        renderAll();
+        showToast(`تم حذف: ${target.name}`);
+      });
     });
   }
 
@@ -857,6 +1005,27 @@
         renderReports();
       });
     });
+
+    // Budget cap & USD display settings
+    const capInput = document.getElementById('budgetCapInput');
+    const usdToggle = document.getElementById('showUsdToggle');
+    const bStatus = document.getElementById('budgetStatusCard');
+    const cap = Number(state.settings.budgetCap) || 0;
+    if (capInput && document.activeElement !== capInput) capInput.value = cap > 0 ? cap : '';
+    if (usdToggle) usdToggle.checked = !!state.settings.showUsd;
+    if (bStatus) {
+      if (cap > 0) {
+        const total = state.items.reduce((s, x) => s + (Number(x.price) || 0), 0);
+        const pct = Math.round((total / cap) * 100);
+        const rem = cap - total;
+        bStatus.classList.remove('hidden');
+        bStatus.innerHTML = rem >= 0
+          ? `المصروف الحالي: <strong>${fmtPrice(total)} ر.س</strong> (${pct}%) — المتبقي <strong>${fmtPrice(rem)} ر.س</strong>`
+          : `تجاوزت السقف بمقدار <strong>${fmtPrice(Math.abs(rem))} ر.س</strong> (${pct}%)`;
+      } else {
+        bStatus.classList.add('hidden');
+      }
+    }
   }
 
   function renderAll() {
@@ -930,16 +1099,34 @@
       warnEl.classList.add('hidden');
     }
 
-    document.getElementById('parsePreviewList').innerHTML = pendingParsed.map((it) => {
-      const tagsHtml = it.tags.length === 0
-        ? `<span class="tag-pill" style="background:${SHARED_COLOR}">مشترك</span>`
-        : it.tags.map((c) => `<span class="tag-pill" style="background:${getAccountDisplay(c).color}">${escapeHtml(c)}</span>`).join('');
+    const byDate = new Map();
+    for (const it of pendingParsed) {
+      if (!byDate.has(it.date)) byDate.set(it.date, []);
+      byDate.get(it.date).push(it);
+    }
+    const orderedDates = [...byDate.keys()].sort((a, b) => a.localeCompare(b));
+    document.getElementById('parsePreviewList').innerHTML = orderedDates.map((date) => {
+      const group = byDate.get(date);
+      const daySum = group.reduce((s, x) => s + x.price, 0);
+      const dInfo = formatDateAr(date);
+      const rows = group.map((it) => {
+        const tagsHtml = it.tags.length === 0
+          ? `<span class="tag-pill" style="background:${SHARED_COLOR}">مشترك</span>`
+          : it.tags.map((c) => `<span class="tag-pill" style="background:${getAccountDisplay(c).color}">${escapeHtml(c)}</span>`).join('');
+        return `
+          <div class="preview-row ${it.flags?.length ? 'flagged' : ''}">
+            <span class="preview-name">${escapeHtml(it.name)} ${it.flags?.length ? '⚠️' : ''}</span>
+            <span>${tagsHtml}</span>
+            <span class="preview-price">${fmtPrice(it.price)} ر.س</span>
+          </div>`;
+      }).join('');
       return `
-        <div class="preview-row ${it.flags?.length ? 'flagged' : ''}">
-          <span class="preview-date">${formatDateAr(it.date).mini}</span>
-          <span>${escapeHtml(it.name)} ${it.flags?.length ? '⚠️' : ''}</span>
-          <span>${tagsHtml}</span>
-          <span class="preview-price">${fmtNum(it.price)} ر.س</span>
+        <div class="preview-day-group">
+          <div class="preview-day-head">
+            <span>${escapeHtml(dInfo.dayName)} • ${escapeHtml(dInfo.short)} <small>(${group.length} بنود)</small></span>
+            <strong>${fmtPrice(daySum)} ر.س</strong>
+          </div>
+          ${rows}
         </div>`;
     }).join('');
   }
@@ -991,7 +1178,28 @@
       renderLedger();
     });
 
-    // Quick add
+    // Quick add — intercept multi-line / dated paste so it never lumps days together!
+    const quickInputEl = document.getElementById('quickAddInput');
+    quickInputEl.addEventListener('paste', (e) => {
+      const text = e.clipboardData?.getData('text') || '';
+      if (!text) return;
+      const hasNewline = /\r?\n/.test(text.trim());
+      const hasDate = findDateMatches(text).length > 0;
+      if (hasNewline || hasDate) {
+        e.preventDefault();
+        quickInputEl.value = '';
+        const pasteEl = document.getElementById('pasteInput');
+        pasteEl.value = text;
+        switchView('paste');
+        pendingParsed = parseBulkText(text, todayISO());
+        if (pendingParsed.length > 0) {
+          const daysCount = new Set(pendingParsed.map((x) => x.date)).size;
+          renderParsePreview();
+          showToast(`تم فصل القائمة تلقائيًا إلى ${daysCount} أيام ✓`);
+        }
+      }
+    });
+
     document.getElementById('quickAddForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('quickAddInput');
@@ -1000,24 +1208,43 @@
       const latestDate = state.items.length
         ? [...state.items].sort((a, b) => b.date.localeCompare(a.date))[0].date
         : todayISO();
-      const item = parseExpenseLine(val, latestDate);
-      if (!item) {
+      const parsedList = parseBulkText(val, latestDate);
+      if (!parsedList.length) {
         showToast('تعذّر قراءة البند — جرّب مثل: مسحب YY 2');
         return;
       }
-      state.items.push(item);
-      syncAccountsFromItems([item]);
+      state.items.push(...parsedList);
+      syncAccountsFromItems(parsedList);
       state.items = detectDuplicates(state.items);
       saveState();
       input.value = '';
       renderAll();
-      showToast(`تمت إضافة: ${item.name} (${fmtNum(item.price)} ر.س)`);
+      if (parsedList.length === 1) {
+        const it = parsedList[0];
+        showToast(`تمت إضافة: ${it.name} (${fmtPrice(it.price)} ر.س)`);
+      } else {
+        showToast(`تمت إضافة ${parsedList.length} بنود ✓`);
+      }
     });
 
     // Search
     document.getElementById('searchInput').addEventListener('input', (e) => {
       searchQuery = e.target.value;
       renderLedger();
+    });
+
+    // Smart paste — auto-analyze on paste
+    document.getElementById('pasteInput').addEventListener('paste', () => {
+      setTimeout(() => {
+        const txt = document.getElementById('pasteInput').value.trim();
+        if (!txt) return;
+        pendingParsed = parseBulkText(txt, todayISO());
+        if (pendingParsed.length > 0) {
+          renderParsePreview();
+          const daysCount = new Set(pendingParsed.map((x) => x.date)).size;
+          showToast(`تم تحليل ${pendingParsed.length} بندًا في ${daysCount} أيام`);
+        }
+      }, 30);
     });
 
     // Smart paste
@@ -1127,6 +1354,22 @@
         renderReports();
         renderLedger();
       });
+    });
+
+    // Budget cap & USD display listeners
+    document.getElementById('budgetCapInput')?.addEventListener('input', (e) => {
+      const val = Math.max(0, parseFloat(e.target.value) || 0);
+      state.settings.budgetCap = val;
+      saveState();
+      renderLedger();
+      renderSettings();
+    });
+
+    document.getElementById('showUsdToggle')?.addEventListener('change', (e) => {
+      state.settings.showUsd = e.target.checked;
+      saveState();
+      renderLedger();
+      showToast(e.target.checked ? 'تم تفعيل عرض USD' : 'تم إخفاء عرض USD');
     });
 
     // Backup / restore / reset
@@ -1461,7 +1704,9 @@
       accounts: state.accounts,
       settings: {
         splitCompound: state.settings.splitCompound,
-        untaggedMode: state.settings.untaggedMode
+        untaggedMode: state.settings.untaggedMode,
+        budgetCap: Number(state.settings.budgetCap) || 0,
+        showUsd: state.settings.showUsd !== false
       },
       updatedAt: Date.now(),
       updatedBy: clientId
@@ -1479,6 +1724,8 @@
       if (data.settings && typeof data.settings === 'object') {
         state.settings.splitCompound = data.settings.splitCompound !== false;
         if (data.settings.untaggedMode) state.settings.untaggedMode = data.settings.untaggedMode;
+        if (typeof data.settings.budgetCap === 'number') state.settings.budgetCap = data.settings.budgetCap;
+        if (typeof data.settings.showUsd === 'boolean') state.settings.showUsd = data.settings.showUsd;
       }
       saveState(true);
       renderAll();
