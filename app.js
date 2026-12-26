@@ -113,11 +113,32 @@
   const PALETTE = ['#0f766e', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#16a34a', '#ea580c', '#4f46e5'];
 
   const CATEGORY_RULES = [
-    { cat: 'السيارة والوقود', keys: ['وقود', 'بنزين', 'ديزل', 'زيت فرامل', 'زيت مكين', 'فرامل', 'غسيل سيار', 'بنشر', 'كفر', 'بواجي', 'بطارية'] },
-    { cat: 'متاجر عامة', keys: ['عالم التوفير', 'هايبر', 'بنده', 'العثيم', 'كارفور', 'ساكو', 'ايكيا', 'تموينات', 'سوبرماركت', 'ماركت'] },
-    { cat: 'سناكات وبقالة', keys: ['عصير', 'مقلية', 'مسحب', 'توت', 'كيك', 'بطاطس', 'اندومي', 'فطيرة', 'يغمش', 'شيبس', 'بسكويت', 'شوكول', 'بيبسي', 'مشروب', 'ساندو', 'برجر', 'شاورما', 'فول', 'تميس', 'معصوب', 'مطبق', 'عريكة', 'فلافل', 'بروست', 'بوفيه', 'كبسة', 'مندي', 'بخاري', 'مظبي', 'مرقوق', 'جريش'] },
-    { cat: 'مقاضي البيت', keys: ['خبز', 'عيش', 'نعناع', 'بيض', 'حليب', 'تونه', 'تونة', 'مناديل', 'صلصة', 'رز', 'سكر', 'ملح', 'دقيق', 'شاي', 'قهوة', 'شملان', 'ماء', 'مويه', 'دجاج', 'لحم', 'طماط', 'بصل', 'صابون', 'كلور'] }
+    { cat: 'صحة', keys: ['كلوفاست', 'فلوتاب', 'بنادول', 'دواء', 'صيدلية', 'علاج', 'مستشفى', 'فيتامين'] },
+    { cat: 'فواتير', keys: ['الكهرباء', 'كهرباء', 'الاقامة', 'إقامة', 'ايجار', 'إيجار', 'فاتورة', 'انترنت', 'إنترنت', 'جوال'] },
+    { cat: 'مواصلات', keys: ['وقود', 'بنزين', 'ديزل', 'زيت فرامل', 'زيت مكين', 'فرامل', 'غسيل سيار', 'بنشر', 'كفر', 'بواجي', 'بطارية', 'الريان', 'تاكسي', 'اوبر', 'كريم'] },
+    { cat: 'تسوق', keys: ['عالم التوفير', 'هايبر', 'بنده', 'العثيم', 'كارفور', 'ساكو', 'ايكيا', 'تموينات', 'سوبرماركت', 'ماركت', 'تمارا', 'علي اكسبرس', 'اسواق', 'أسواق', 'لمبه', 'لمبة', 'مناديل'] },
+    { cat: 'طعام', keys: ['عصير', 'مقلية', 'مسحب', 'توت', 'كيك', 'بطاطس', 'اندومي', 'فطيرة', 'يغمش', 'شيبس', 'بسكويت', 'شوكول', 'بيبسي', 'مشروب', 'ساندو', 'برجر', 'شاورما', 'فول', 'تميس', 'تميز', 'معصوب', 'مطبق', 'عريكة', 'فلافل', 'بروست', 'بوفيه', 'كبسة', 'مندي', 'بخاري', 'مظبي', 'مرقوق', 'جريش', 'طعمية', 'زبادي', 'كرواسون', 'حلاوة', 'خضار', 'خيار', 'بصل', 'رومي', 'ليمون', 'خبز', 'عيش', 'نعناع', 'بيض', 'حليب', 'تونه', 'تونة', 'صلصة', 'رز', 'سكر', 'ملح', 'دقيق', 'شاي', 'قهوة', 'شملان', 'ماء', 'مويه', 'دجاج', 'لحم', 'طماط'] }
   ];
+
+  const EXPLICIT_CATEGORIES = new Map([
+    ['طعام', 'طعام'],
+    ['تسوق', 'تسوق'],
+    ['مواصلات', 'مواصلات'],
+    ['فواتير', 'فواتير'],
+    ['صحة', 'صحة'],
+    ['صحه', 'صحة'],
+    ['أخرى', 'أخرى'],
+    ['اخرى', 'أخرى'],
+    ['سناكات وبقالة', 'سناكات وبقالة'],
+    ['مقاضي البيت', 'مقاضي البيت'],
+    ['السيارة والوقود', 'السيارة والوقود'],
+    ['متاجر عامة', 'متاجر عامة']
+  ]);
+
+  const QTY_UNITS = new Set([
+    'طبق', 'اطباق', 'أطباق', 'حبة', 'حبات', 'كيس', 'أكياس', 'اكياس',
+    'علبة', 'علب', 'كرتون', 'كراتين', 'كيلو', 'لتر', 'ربطة', 'حزمة', 'باكت', 'شدة'
+  ]);
 
   const SAR_TO_USD = 3.75;
 
@@ -181,7 +202,8 @@
   };
 
   // Smart Arabic Free-Text Parser
-  const DATE_TOKEN_RE = /(\d{4}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{1,2}|\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4})/g;
+  // Supports: 29/9/2026, 29-9-2026, 29.9.2026, 2026-12-01, 2026/12/01, and space-separated 2026 12 01
+  const DATE_TOKEN_RE = /(\d{4}(?:\s*[\/\-\.]\s*|\s+)[01]?\d(?:\s*[\/\-\.]\s*|\s+)[0-3]?\d|\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4})/g;
   const HEADER_NOISE_WORDS = new Set([
     'مثال', 'نموذج', 'التاريخ', 'تاريخ', 'يوم', 'ليوم', 'بتاريخ',
     'السبت', 'الاحد', 'الأحد', 'الاثنين', 'الإثنين', 'الثلاثاء', 'الاربعاء', 'الأربعاء', 'الخميس', 'الجمعة',
@@ -191,21 +213,23 @@
 
   function toIsoDate(raw) {
     const s = normalizeDigits(raw).trim();
-    let m = s.match(/^(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})$/);
+    // YYYY MM DD / YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
+    let m = s.match(/^(\d{4})(?:\s*[\/\-\.]\s*|\s+)(\d{1,2})(?:\s*[\/\-\.]\s*|\s+)(\d{1,2})$/);
+    if (m) {
+      const year = Number(m[1]);
+      const month = Number(m[2]);
+      const day = Number(m[3]);
+      if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+    }
+    // DD/MM/YYYY / DD-MM-YYYY / DD.MM.YYYY
+    m = s.match(/^(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})$/);
     if (m) {
       const day = Number(m[1]);
       const month = Number(m[2]);
       let year = Number(m[3]);
       if (year < 100) year += 2000;
-      if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
-        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      }
-    }
-    m = s.match(/^(\d{4})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})$/);
-    if (m) {
-      const year = Number(m[1]);
-      const month = Number(m[2]);
-      const day = Number(m[3]);
       if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
         return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       }
@@ -256,7 +280,7 @@
     return valid;
   }
 
-  function parseExpenseLine(rawLine, currentDate) {
+  function parseExpenseLine(rawLine, currentDate, forcedCategory) {
     const cleaned = normalizeDigits(rawLine)
       .replace(/\s+/g, ' ')
       .trim();
@@ -280,13 +304,38 @@
       return `${pre}${num}`;
     });
 
-    const tokens = working.split(/\s+/).filter(Boolean);
+    const rawTokens = working.split(/\s+/).filter(Boolean);
+    let explicitCategory = forcedCategory || null;
+
+    // Extract explicit trailing category word (e.g. طعام، تسوق، مواصلات، فواتير، صحة، أخرى)
+    if (!explicitCategory && rawTokens.length > 1) {
+      const lastTok = rawTokens[rawTokens.length - 1];
+      if (EXPLICIT_CATEGORIES.has(lastTok)) {
+        explicitCategory = EXPLICIT_CATEGORIES.get(lastTok);
+        rawTokens.pop();
+      }
+    }
+
+    // Identify all numeric candidate indices to handle leading quantities like "2 طبق بيض 22"
+    const numericIndices = [];
+    for (let i = 0; i < rawTokens.length; i++) {
+      if (/^\d+(?:\.\d+)?$/.test(rawTokens[i])) numericIndices.push(i);
+    }
+    let priceIndex = -1;
+    if (numericIndices.length === 1) {
+      priceIndex = numericIndices[0];
+    } else if (numericIndices.length > 1) {
+      // Prefer the last numeric token that is NOT followed by a quantity unit word
+      const nonQty = numericIndices.filter((idx) => !QTY_UNITS.has(rawTokens[idx + 1] || ''));
+      priceIndex = nonQty.length > 0 ? nonQty[nonQty.length - 1] : numericIndices[numericIndices.length - 1];
+    }
+
     const tags = [];
     const nameParts = [];
     let price = null;
 
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i];
+    for (let i = 0; i < rawTokens.length; i++) {
+      const tok = rawTokens[i];
 
       // Latin tag code (1 to 5 chars, optional *)
       if (/^[A-Za-z]{1,5}\*?$/.test(tok)) {
@@ -299,19 +348,17 @@
         continue;
       }
 
-      // Numeric price
-      if (/^\d+(?:\.\d+)?$/.test(tok)) {
-        if (price === null) {
-          price = parseFloat(tok);
-          continue;
-        }
+      // Numeric price (chosen index only; other numbers like leading "2" in "2 طبق بيض" stay in name)
+      if (i === priceIndex) {
+        price = parseFloat(tok);
+        continue;
       }
 
-      // Arabic word price
+      // Arabic word price (only if no numeric price was chosen)
       if (price === null) {
         if (tok === 'ريالين') { price = 2; continue; }
-        if ((tok === 'نص' || tok === 'نصف') && tokens[i + 1] === 'ريال') { price = 0.5; i++; continue; }
-        if (tok === 'ربع' && tokens[i + 1] === 'ريال') { price = 0.25; i++; continue; }
+        if ((tok === 'نص' || tok === 'نصف') && rawTokens[i + 1] === 'ريال') { price = 0.5; i++; continue; }
+        if (tok === 'ربع' && rawTokens[i + 1] === 'ريال') { price = 0.25; i++; continue; }
         if (tok === 'ريال' || tok === 'ر.س') { price = 1; continue; }
       }
 
@@ -337,7 +384,7 @@
       name: name || 'بند بدون اسم',
       price: Math.round(price * 100) / 100,
       tags,
-      category: detectCategory(name),
+      category: explicitCategory || detectCategory(name),
       note: '',
       raw: rawLine.trim(),
       flags,
@@ -346,10 +393,9 @@
   }
 
   function detectDuplicates(items) {
-    const dayKeyCount = new Map();
     const highValueMap = new Map();
 
-    // Clone flags cleanly (keep non-duplicate parse flags)
+    // Remove same-day repeat warnings completely — repeating an item on the same day is valid!
     const cleanItems = items.map((it) => ({
       ...it,
       flags: (it.flags || []).filter((f) => !f.startsWith('احتمال تكرار') && !f.startsWith('تكرر بنفس اليوم'))
@@ -357,10 +403,6 @@
 
     for (const it of cleanItems) {
       const normName = it.name.trim().replace(/\s+/g, ' ');
-      const tagsKey = [...(it.tags || [])].sort().join('+');
-      const dKey = `${it.date}|${normName}|${it.price}|${tagsKey}`;
-      dayKeyCount.set(dKey, (dayKeyCount.get(dKey) || 0) + 1);
-
       if (it.price >= 20) {
         const hKey = `${normName}|${it.price}`;
         if (!highValueMap.has(hKey)) highValueMap.set(hKey, []);
@@ -370,14 +412,8 @@
 
     for (const it of cleanItems) {
       if (it.reviewed) continue;
-      const normName = it.name.trim().replace(/\s+/g, ' ');
-      const tagsKey = [...(it.tags || [])].sort().join('+');
-      const dKey = `${it.date}|${normName}|${it.price}|${tagsKey}`;
-      if (dayKeyCount.get(dKey) > 1) {
-        it.flags.push('تكرر بنفس اليوم — تأكد من العدد');
-      }
-
       if (it.price >= 20) {
+        const normName = it.name.trim().replace(/\s+/g, ' ');
         const hKey = `${normName}|${it.price}`;
         const matches = highValueMap.get(hKey) || [];
         const dt = new Date(it.date + 'T00:00:00');
@@ -414,21 +450,55 @@
         continue;
       }
 
-      // Text before the very first date on this line (rare) belongs to previous currentDate
+      if (matches.length === 1) {
+        const m = matches[0];
+        const before = cleanDateRemainder(trimmed.slice(0, m.index));
+        const after = cleanDateRemainder(trimmed.slice(m.index + m.length));
+
+        // Pure date header line (e.g. "29/9/2026" or "مثال 29/9/2026")
+        if (!before && !after) {
+          currentDate = m.iso;
+          continue;
+        }
+
+        // Line STARTS with a date (e.g. "29/9/2026 خبز عيش 1" or "[1/11/2026, 3:55 PM] معصوبYY 4")
+        // Route this item to m.iso and update currentDate for subsequent dateless lines
+        if (!before && after) {
+          currentDate = m.iso;
+          const item = parseExpenseLine(after, m.iso);
+          if (item) parsed.push(item);
+          continue;
+        }
+
+        // Inline date inside an item line (e.g. "مسحب YY 2 2026 12 05 طعام")
+        // Route ONLY THIS item to m.iso without hijacking currentDate for following dateless lines!
+        let forcedCategory = null;
+        let combined = before;
+        if (after) {
+          const afterToks = after.split(/\s+/).filter(Boolean);
+          if (afterToks.length === 1 && EXPLICIT_CATEGORIES.has(afterToks[0])) {
+            forcedCategory = EXPLICIT_CATEGORIES.get(afterToks[0]);
+          } else {
+            combined = `${before} ${after}`.trim();
+          }
+        }
+        const item = parseExpenseLine(combined, m.iso, forcedCategory);
+        if (item) parsed.push(item);
+        continue;
+      }
+
+      // Multiple dates on a single line (flattened copy-paste)
       const beforeFirst = cleanDateRemainder(trimmed.slice(0, matches[0].index));
       if (beforeFirst) {
         const preItem = parseExpenseLine(beforeFirst, currentDate);
         if (preItem) parsed.push(preItem);
       }
-
       for (let i = 0; i < matches.length; i++) {
         const cur = matches[i];
         currentDate = cur.iso;
         const nextStart = i + 1 < matches.length ? matches[i + 1].index : trimmed.length;
-        const rawSegment = trimmed.slice(cur.index + cur.length, nextStart);
-        const seg = cleanDateRemainder(rawSegment);
+        const seg = cleanDateRemainder(trimmed.slice(cur.index + cur.length, nextStart));
         if (!seg) continue;
-
         const item = parseExpenseLine(seg, currentDate);
         if (item) parsed.push(item);
       }
@@ -459,8 +529,12 @@
       if (!raw) return createInitialState();
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.items)) return createInitialState();
+      const cleanedItems = parsed.items.map((it) => ({
+        ...it,
+        flags: (it.flags || []).filter((f) => !f.startsWith('تكرر بنفس اليوم'))
+      }));
       return {
-        items: parsed.items,
+        items: cleanedItems,
         accounts: parsed.accounts && Object.keys(parsed.accounts).length ? parsed.accounts : structuredClone(DEFAULT_ACCOUNTS),
         settings: {
           theme: parsed.settings?.theme || 'light',
@@ -1205,10 +1279,7 @@
       const input = document.getElementById('quickAddInput');
       const val = input.value.trim();
       if (!val) return;
-      const latestDate = state.items.length
-        ? [...state.items].sort((a, b) => b.date.localeCompare(a.date))[0].date
-        : todayISO();
-      const parsedList = parseBulkText(val, latestDate);
+      const parsedList = parseBulkText(val, todayISO());
       if (!parsedList.length) {
         showToast('تعذّر قراءة البند — جرّب مثل: مسحب YY 2');
         return;
