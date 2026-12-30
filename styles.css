@@ -280,12 +280,21 @@ code {
   overflow: hidden;
   display: flex;
   gap: 2px;
-  background: rgba(255, 255, 255, 0.16);
+  /* Darker than the hero gradient so bright segments read as filled and
+     any empty track stays clearly empty. */
+  background: rgba(4, 47, 46, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
 .stacked-seg {
   height: 100%;
-  transition: width 0.35s ease;
+  /* Width comes from flex-grow = account value (set inline) with basis 0,
+     so lengths are exactly proportional — no minimum width either, since
+     even 2px would equalize tiny accounts on a phone-width bar. */
+  flex-basis: 0;
+  min-width: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  transition: flex-grow 0.35s ease;
 }
 
 .mini-legend {
@@ -309,6 +318,7 @@ code {
   height: 8px;
   border-radius: 99px;
   flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 
 /* Alert Banner */

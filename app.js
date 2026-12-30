@@ -209,6 +209,35 @@
     return { code, label: code, color: PALETTE[code.charCodeAt(0) % PALETTE.length] };
   };
 
+  // The hero card is dark teal, so account colors (YY's #0f766e above all)
+  // would read as empty track there. Map known colors to bright variants
+  // of the same family for the stacked bar and its legend only; account
+  // colors elsewhere — including any the user saved — stay untouched.
+  const HERO_SEGMENT_COLORS = {
+    '#0f766e': '#5eead4',
+    '#2563eb': '#93c5fd',
+    '#d97706': '#fcd34d',
+    '#7c3aed': '#c4b5fd',
+    '#0891b2': '#67e8f9',
+    '#db2777': '#f9a8d4',
+    '#16a34a': '#86efac',
+    '#ea580c': '#fdba74',
+    '#4f46e5': '#a5b4fc',
+    '#0ea5e9': '#7dd3fc',
+    '#64748b': '#cbd5e1',
+    '#94a3b8': '#cbd5e1',
+    '#99f6e4': '#99f6e4'
+  };
+  const heroSegmentColor = (color) => {
+    const c = String(color || '').trim().toLowerCase();
+    if (HERO_SEGMENT_COLORS[c]) return HERO_SEGMENT_COLORS[c];
+    // Unknown/custom color: lighten it toward white so it stays visible
+    // on the dark hero while keeping its hue.
+    return /^#[0-9a-f]{6}$/.test(c)
+      ? `color-mix(in srgb, ${c} 55%, #ffffff)`
+      : '#e2e8f0';
+  };
+
   // Smart Arabic Free-Text Parser — date handling.
   // Rule the user relies on: an item belongs to the last date WRITTEN in the
   // pasted text (section header or inline in its own line), never silently
@@ -1016,22 +1045,40 @@
     legEl.innerHTML = '';
 
     if (allBreakdown.grandTotal > 0) {
-      for (const [k, val] of entries.slice(0, 6)) {
-        const pct = Math.max(2, (val / allBreakdown.grandTotal) * 100);
-        const info = k.includes(' ')
-          ? { label: k, color: '#0ea5e9' }
-          : getAccountDisplay(k);
-        const color = k === '__SHARED__' ? '#99f6e4' : info.color;
+      // Segments must be exactly proportional to value. flex-grow = value
+      // with flex-basis 0 distributes the bar (minus the 2px gaps) by share;
+      // the old width% with a 2% floor inflated tiny accounts, overflowed
+      // 100%, and flex then squeezed the big segments, flattening the real
+      // differences. Anything past the top 6 is grouped as «أخرى» so the
+      // segments still sum to the grand total.
+      const visible = entries.slice(0, 6);
+      const restTotal = entries.slice(6).reduce((sum, [, v]) => sum + v, 0);
+      if (restTotal > 0) visible.push(['__OTHER__', restTotal]);
+
+      for (const [k, val] of visible) {
+        if (!(val > 0)) continue;
+        const pct = (val / allBreakdown.grandTotal) * 100;
+        const pctLabel = `${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)}%`;
+        const info = k === '__OTHER__'
+          ? { label: 'أخرى', color: '#94a3b8' }
+          : k.includes(' ')
+            ? { label: k, color: '#0ea5e9' }
+            : getAccountDisplay(k);
+        const color = heroSegmentColor(k === '__SHARED__' ? '#99f6e4' : info.color);
+        const segLabel = `${info.label}: ${fmtMoney(val)} ر.س (${pctLabel})`;
 
         const seg = document.createElement('div');
         seg.className = 'stacked-seg';
-        seg.style.width = `${pct}%`;
+        seg.style.flex = `${val} 1 0px`;
         seg.style.background = color;
+        seg.title = segLabel;
+        seg.setAttribute('role', 'img');
+        seg.setAttribute('aria-label', segLabel);
         barEl.appendChild(seg);
 
         const li = document.createElement('span');
         li.className = 'mini-legend-item';
-        li.innerHTML = `<span class="legend-dot" style="background:${color}"></span>${escapeHtml(info.label)}: ${fmtNum(val)}`;
+        li.innerHTML = `<span class="legend-dot" style="background:${color}"></span>${escapeHtml(info.label)}: ${fmtMoney(val)} · ${pctLabel}`;
         legEl.appendChild(li);
       }
     }

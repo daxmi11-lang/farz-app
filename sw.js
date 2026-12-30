@@ -3,7 +3,7 @@
 // reach installed PWAs), cache fallback for offline use, and
 // stale-while-revalidate for icons. The previous cache-first version could
 // pin users to an old app.js/index.html indefinitely.
-const CACHE_NAME = 'farz-pwa-v7';
+const CACHE_NAME = 'farz-pwa-v8';
 const ASSETS = [
   './',
   './index.html',
