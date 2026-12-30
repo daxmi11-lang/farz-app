@@ -287,6 +287,11 @@
               <button id="clearAllBtn" type="button" class="btn-danger-ghost">مسح الكل</button>
             </div>
           </div>
+
+          <button id="helpBtn" type="button" class="card setting-row setting-link">
+            <h2>المساعدة</h2>
+            <span class="chevron" aria-hidden="true">‹</span>
+          </button>
         </div>
       </section>
     </main>
@@ -383,6 +388,50 @@
           <button type="button" id="deleteItemBtn" class="btn-danger-ghost">حذف</button>
         </div>
       </form>
+    </div>
+  </div>
+
+
+  <!-- Help Sheet (instructions live here, on demand) -->
+  <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-backdrop" id="helpBackdrop"></div>
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="helpTitle">المساعدة</h3>
+        <button id="closeHelpBtn" type="button" class="icon-btn" aria-label="إغلاق">×</button>
+      </div>
+      <div class="search-box help-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="helpSearch" type="search" placeholder="ابحث في المساعدة…" aria-label="بحث في المساعدة" enterkeyhint="search" autocapitalize="off" spellcheck="false" />
+      </div>
+      <div id="helpTopics">
+        <article class="help-topic" data-keywords="واتساب ملاحظات لصق تحليل قائمة ريال">
+          <h4>اللصق الذكي</h4>
+          <p>الصق قائمتك بأي ترتيب؛ «ريال» تُحسب 1، والرموز الملتصقة مثل <code>1.5YY</code> تُفصل تلقائيًا. راجع المعاينة ثم اضغط «اعتماد».</p>
+        </article>
+        <article class="help-topic" data-keywords="رمز حساب شخص مشترك مزدوج تقسيم">
+          <h4>الرموز والحسابات</h4>
+          <p>رمز قصير لكل شخص (مثل <code>YY</code>) تسمّيه من الإعدادات. الرمز المزدوج مثل <code>Kh Db</code> ينقسم مناصفة عند تفعيل التقسيم، والبند بلا رمز يُحسب مشتركًا.</p>
+        </article>
+        <article class="help-topic" data-keywords="تقرير ملخص مشاركة تصدير اكسل csv واتساب تصفية">
+          <h4>التقارير والمشاركة</h4>
+          <p>ملخص حسب الحساب والفترة والتصنيف، مع نسخ ملخص جاهز للمشاركة وتصدير CSV.</p>
+        </article>
+        <article class="help-topic" data-keywords="بحث تراجع حذف تعديل مبلغ همزة ارقام">
+          <h4>البحث والتراجع</h4>
+          <p>ابحث بالاسم أو الحساب أو المبلغ — اختلاف الهمزات والأرقام العربية مفهوم. وبعد أي حذف يظهر زر «تراجع».</p>
+        </article>
+        <article class="help-topic" data-keywords="نسخة احتياطية بيانات استعادة نقل جهاز حفظ json">
+          <h4>النسخ الاحتياطي</h4>
+          <p>بياناتك محفوظة على جهازك. احفظ نسخة JSON من «البيانات» في الإعدادات، واستعدها عند تغيير الجهاز.</p>
+        </article>
+        <article class="help-topic" data-keywords="تثبيت جوال شاشة رئيسية دون انترنت اوفلاين">
+          <h4>التثبيت ودون إنترنت</h4>
+          <p>من زر «تثبيت» أو قائمة المتصفح: «إضافة إلى الشاشة الرئيسية». بعد أول فتح يعمل التطبيق دون إنترنت.</p>
+        </article>
+      </div>
+      <p id="helpEmpty" class="muted small hidden">لا نتائج مطابقة.</p>
     </div>
   </div>
 

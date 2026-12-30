@@ -1731,6 +1731,35 @@
     };
 
     document.getElementById('installBtn').addEventListener('click', handleInstall);
+    // Help sheet: instructions on demand, searchable
+    let helpReturnFocus = null;
+    const helpModal = document.getElementById('helpModal');
+    const closeHelp = () => {
+      helpModal.classList.add('hidden');
+      if (helpReturnFocus) helpReturnFocus.focus();
+    };
+    document.getElementById('helpBtn').addEventListener('click', (e) => {
+      helpReturnFocus = document.getElementById('helpBtn');
+      helpModal.classList.remove('hidden');
+      document.getElementById('helpSearch').focus();
+    });
+    document.getElementById('closeHelpBtn').addEventListener('click', closeHelp);
+    document.getElementById('helpBackdrop').addEventListener('click', closeHelp);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !helpModal.classList.contains('hidden')) closeHelp();
+    });
+    document.getElementById('helpSearch').addEventListener('input', (e) => {
+      const q = normalizeSearchText(e.target.value.trim());
+      let visible = 0;
+      document.querySelectorAll('.help-topic').forEach((topic) => {
+        const hay = normalizeSearchText(topic.textContent + ' ' + (topic.dataset.keywords || ''));
+        const show = !q || hay.includes(q);
+        topic.classList.toggle('hidden', !show);
+        if (show) visible++;
+      });
+      document.getElementById('helpEmpty').classList.toggle('hidden', visible > 0);
+    });
+
     document.getElementById('installBtnSettings').addEventListener('click', handleInstall);
 
   }
