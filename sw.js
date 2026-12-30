@@ -1,4 +1,4 @@
-// فَرْز Service Worker
+// SARF Service Worker
 // Strategy: network-first for the app shell and code (so updates actually
 // reach installed PWAs), cache fallback for offline use, and
 // stale-while-revalidate for icons. The previous cache-first version could

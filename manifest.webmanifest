@@ -1,7 +1,7 @@
 {
-  "name": "فَرْز — دفتر المصروفات الذكي",
-  "short_name": "فَرْز",
-  "description": "تطبيق مصروفات ذكي يحوّل الملاحظات اليومية النصية إلى حسابات وتقارير وتصفية جاهزة للواتساب، يعمل بدون إنترنت.",
+  "name": "SARF — صرف",
+  "short_name": "SARF",
+  "description": "SARF (صرف) — دفتر مصروفات ذكي يحوّل ملاحظاتك اليومية إلى حسابات وتقارير جاهزة للمشاركة، يعمل دون إنترنت.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
@@ -10,7 +10,11 @@
   "orientation": "portrait",
   "background_color": "#f4f7f6",
   "theme_color": "#0f766e",
-  "categories": ["finance", "productivity", "utilities"],
+  "categories": [
+    "finance",
+    "productivity",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "./icons/icon-192.png",

@@ -1135,7 +1135,7 @@
     const from = formatDateAr(dates[0]).short;
     const to = formatDateAr(dates[dates.length - 1]).short;
     const lines = [
-      `📊 *ملخص مصروفات فَرْز*`,
+      `📊 *ملخص مصروفات SARF*`,
       `الفترة: ${from} ← ${to} (${dates.length} أيام • ${items.length} بند)`,
       `━━━━━━━━━━━━━━━━`
     ];
@@ -1360,7 +1360,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `farz-expenses-${todayISO()}.csv`;
+    a.download = `sarf-expenses-${todayISO()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1460,7 +1460,7 @@
       if (!txt) { showToast('الصق نصًا أولًا للتحليل'); return; }
       pendingParsed = parseBulkText(txt, todayISO());
       if (pendingParsed.length === 0) {
-        showToast('لم يتم العثور على بنود قابلة للفرز');
+        showToast('لم يتم العثور على بنود قابلة للتحليل');
         return;
       }
       renderParsePreview();
@@ -1528,7 +1528,7 @@
       const txt = document.getElementById('whatsappPreview').textContent;
       if (navigator.share) {
         try {
-          await navigator.share({ title: 'ملخص مصروفات فَرْز', text: txt });
+          await navigator.share({ title: 'ملخص مصروفات SARF', text: txt });
         } catch { /* cancelled */ }
       } else {
         window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
@@ -1578,7 +1578,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `farz-backup-${todayISO()}.json`;
+      a.download = `sarf-backup-${todayISO()}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1725,7 +1725,7 @@
       const { outcome } = await deferredInstallPrompt.userChoice;
       if (outcome === 'accepted') {
         document.getElementById('installBtn').classList.add('hidden');
-        showToast('تم تثبيت «فَرْز» على جهازك ✓');
+        showToast('تم تثبيت SARF على جهازك ✓');
       }
       deferredInstallPrompt = null;
     };

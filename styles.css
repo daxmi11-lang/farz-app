@@ -1935,3 +1935,5 @@ code {
 .help-topic:first-child { border-top: none; }
 .help-topic h4 { margin: 0 0 3px; font-size: 0.95rem; }
 .help-topic p { margin: 0; color: var(--muted); font-size: 0.88rem; }
+
+.brand h1, .sidebar-brand strong { letter-spacing: 0.06em; }
