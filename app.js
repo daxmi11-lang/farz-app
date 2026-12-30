@@ -151,7 +151,11 @@
       .replace(/\u00A0/g, ' ');
 
   const normalizeDigits = (str) =>
-    stripBidi(str).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.');
+    stripBidi(str)
+      .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+      .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+      .replace(/٬/g, '')
+      .replace(/٫/g, '.');
 
   const fmtNum = (n) => {
     const val = Math.round((Number(n) || 0) * 100) / 100;
@@ -159,6 +163,10 @@
   };
 
   const fmtPrice = (n) => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+  const fmtMoney = (n) => (Math.round((Number(n) || 0) * 100) / 100)
+    .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const itemCountAr = (n) => (n === 1 ? 'بند واحد' : n === 2 ? 'بندان' : n <= 10 ? `${n} بنود` : `${n} بندًا`);
+  const dayCountAr = (n) => (n === 1 ? 'يوم واحد فيه بنود' : n === 2 ? 'يومان فيهما بنود' : `${n} أيام فيها بنود`);
   const fmtUsd = (n) => `USD ${((Number(n) || 0) / SAR_TO_USD).toFixed(2)}`;
 
   const escapeHtml = (s) =>
@@ -201,84 +209,195 @@
     return { code, label: code, color: PALETTE[code.charCodeAt(0) % PALETTE.length] };
   };
 
-  // Smart Arabic Free-Text Parser
-  // Supports: 29/9/2026, 29-9-2026, 29.9.2026, 2026-12-01, 2026/12/01, and space-separated 2026 12 01
-  const DATE_TOKEN_RE = /(\d{4}(?:\s*[\/\-\.]\s*|\s+)[01]?\d(?:\s*[\/\-\.]\s*|\s+)[0-3]?\d|\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4})/g;
-  const HEADER_NOISE_WORDS = new Set([
-    'مثال', 'نموذج', 'التاريخ', 'تاريخ', 'يوم', 'ليوم', 'بتاريخ',
+  // Smart Arabic Free-Text Parser — date handling.
+  // Rule the user relies on: an item belongs to the last date WRITTEN in the
+  // pasted text (section header or inline in its own line), never silently
+  // to the entry day. Only items before any written date use the fallback.
+  const MONTH_NAMES = new Map([
+    ['يناير', 1], ['كانون الثاني', 1], ['january', 1], ['jan', 1],
+    ['فبراير', 2], ['شباط', 2], ['february', 2], ['feb', 2],
+    ['مارس', 3], ['آذار', 3], ['اذار', 3], ['march', 3], ['mar', 3],
+    ['أبريل', 4], ['ابريل', 4], ['نيسان', 4], ['april', 4], ['apr', 4],
+    ['مايو', 5], ['أيار', 5], ['ايار', 5], ['may', 5],
+    ['يونيو', 6], ['حزيران', 6], ['june', 6], ['jun', 6],
+    ['يوليو', 7], ['تموز', 7], ['july', 7], ['jul', 7],
+    ['أغسطس', 8], ['اغسطس', 8], ['آب', 8], ['august', 8], ['aug', 8],
+    ['سبتمبر', 9], ['أيلول', 9], ['ايلول', 9], ['september', 9], ['sep', 9],
+    ['أكتوبر', 10], ['اكتوبر', 10], ['تشرين الأول', 10], ['تشرين الاول', 10], ['october', 10], ['oct', 10],
+    ['نوفمبر', 11], ['تشرين الثاني', 11], ['november', 11], ['nov', 11],
+    ['ديسمبر', 12], ['كانون الأول', 12], ['كانون الاول', 12], ['december', 12], ['dec', 12]
+  ]);
+  const MONTH_ALT = [...MONTH_NAMES.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const WEEKDAY_WORDS = new Set([
     'السبت', 'الاحد', 'الأحد', 'الاثنين', 'الإثنين', 'الثلاثاء', 'الاربعاء', 'الأربعاء', 'الخميس', 'الجمعة',
-    'سبت', 'احد', 'أحد', 'اثنين', 'إثنين', 'ثلاثاء', 'اربعاء', 'أربعاء', 'خميس', 'جمعة',
-    'am', 'pm', 'ص', 'م'
+    'سبت', 'احد', 'أحد', 'اثنين', 'إثنين', 'ثلاثاء', 'اربعاء', 'أربعاء', 'خميس', 'جمعة'
+  ]);
+  // Words that may decorate a date header without making it an expense.
+  const HEADER_NOISE_WORDS = new Set([
+    'مثال', 'نموذج', 'التاريخ', 'تاريخ', 'يوم', 'ليوم', 'بتاريخ', 'مصروفات', 'مصروف', 'مصاريف',
+    'قائمة', 'دفتر', 'حساب', 'حسابات', 'إجمالي', 'اجمالي', 'المجموع', 'مجموع', 'مشتريات', 'مقاضي',
+    'am', 'pm', 'ص', 'م', ...WEEKDAY_WORDS
+  ]);
+  const RELATIVE_DAYS = new Map([
+    ['أول أمس', -2], ['اول امس', -2], ['أمس', -1], ['امس', -1],
+    ['البارحة', -1], ['البارحه', -1], ['اليوم', 0]
   ]);
 
-  function toIsoDate(raw) {
-    const s = normalizeDigits(raw).trim();
-    // YYYY MM DD / YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
-    let m = s.match(/^(\d{4})(?:\s*[\/\-\.]\s*|\s+)(\d{1,2})(?:\s*[\/\-\.]\s*|\s+)(\d{1,2})$/);
-    if (m) {
-      const year = Number(m[1]);
-      const month = Number(m[2]);
-      const day = Number(m[3]);
-      if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
-        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      }
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  // Strict calendar validation: 31/02 is rejected, never rolled into March.
+  function isoFromParts(year, month, day) {
+    if (!(year >= 2000 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null;
+    const dt = new Date(Date.UTC(year, month - 1, day));
+    if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return null;
+    return `${year}-${pad2(month)}-${pad2(day)}`;
+  }
+
+  function addDaysISO(iso, delta) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+  }
+
+  // Year inference for "26/12": the occurrence closest to the surrounding
+  // context date. Pasting on 30/12/2026, "26/12" is 2026 and a following
+  // "2/1" section rolls into 2027; pasting on 2/1/2027, "30/12" is 2026.
+  function inferYearISO(month, day, contextISO) {
+    const ctxYear = Number((contextISO || todayISO()).slice(0, 4));
+    let best = null;
+    for (const y of [ctxYear - 1, ctxYear, ctxYear + 1]) {
+      const iso = isoFromParts(y, month, day);
+      if (!iso) continue;
+      const dist = Math.abs(Date.parse(iso + 'T00:00:00Z') - Date.parse(contextISO + 'T00:00:00Z'));
+      if (!best || dist < best.dist) best = { iso, dist };
     }
-    // DD/MM/YYYY / DD-MM-YYYY / DD.MM.YYYY
-    m = s.match(/^(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})\s*[\/\-\.]\s*(\d{2,4})$/);
+    return best ? best.iso : null;
+  }
+
+  function toIsoDate(raw, contextISO) {
+    const s = normalizeDigits(raw).trim();
+    let m = s.match(/^(\d{4})(?:\s*[\/\-.]\s*|\s+)(\d{1,2})(?:\s*[\/\-.]\s*|\s+)(\d{1,2})$/);
+    if (m) return isoFromParts(Number(m[1]), Number(m[2]), Number(m[3]));
+    m = s.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})$/);
     if (m) {
-      const day = Number(m[1]);
-      const month = Number(m[2]);
       let year = Number(m[3]);
       if (year < 100) year += 2000;
-      if (year >= 2000 && year <= 2100 && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
-        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      }
+      return isoFromParts(year, Number(m[2]), Number(m[1]));
     }
+    m = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
+    if (m) return inferYearISO(Number(m[2]), Number(m[1]), contextISO || todayISO());
     return null;
   }
 
   function cleanDateRemainder(text) {
     const stripped = normalizeDigits(text)
       .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|ص|م)?\b/gi, ' ')
-      .replace(/[\[\]\(\):،,;؛|—–]+/g, ' ')
+      // Drop emoji, markdown and punctuation decorating headers/items.
+      .replace(/[^\p{L}\p{N}\s.*]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     if (!stripped) return '';
     const tokens = stripped.split(/\s+/).filter((t) => {
       const cleanTok = t.replace(/[:\-_.]/g, '').toLowerCase();
       if (!cleanTok) return false;
-      return !HEADER_NOISE_WORDS.has(cleanTok);
+      if (HEADER_NOISE_WORDS.has(cleanTok) || MONTH_NAMES.has(cleanTok)) return false;
+      if (RELATIVE_DAYS.has(cleanTok)) return false;
+      return true;
     });
     return tokens.join(' ').trim();
   }
 
-  function parseDateLine(line) {
-    const s = normalizeDigits(line).trim();
-    const matches = [...s.matchAll(DATE_TOKEN_RE)];
-    if (matches.length !== 1) return null;
-    const iso = toIsoDate(matches[0][0]);
-    if (!iso) return null;
-    const before = s.slice(0, matches[0].index);
-    const after = s.slice(matches[0].index + matches[0][0].length);
-    const rem = cleanDateRemainder(`${before} ${after}`);
-    if (!rem) return iso;
-    return null;
+  // A remainder with no price and no account code is a section heading
+  // ("مصروفات السبت", "قائمة مشتريات"), not a zero-price expense. A known
+  // food/item word stays an item so a missing price is still flagged.
+  function isHeaderRemainder(cleaned) {
+    if (!cleaned) return true;
+    const tokens = cleaned.split(/\s+/).filter(Boolean);
+    const hasPrice = tokens.some((t) => /^\d+(?:\.\d+)?$/.test(t) || t === 'ريال' || t === 'ريالين' || t === 'ر.س');
+    const hasTag = tokens.some((t) => /^[A-Za-z]{1,5}\*?$/.test(t));
+    if (hasPrice || hasTag) return false;
+    if (tokens.length <= 3 && detectCategory(cleaned) === 'أخرى') return true;
+    return tokens.every((t) => HEADER_NOISE_WORDS.has(t.toLowerCase()));
   }
 
-  function findDateMatches(line) {
+  // Find every written date in a line. Invalid calendar dates are returned
+  // with iso=null so callers can flag them instead of silently mis-filing.
+  function findDateMatches(line, contextISO, entryISO) {
     const s = normalizeDigits(line);
-    const valid = [];
-    for (const m of s.matchAll(DATE_TOKEN_RE)) {
-      const iso = toIsoDate(m[0]);
-      if (!iso) continue;
-      const prevChar = m.index > 0 ? s[m.index - 1] : ' ';
-      const nextIdx = m.index + m[0].length;
-      const nextChar = nextIdx < s.length ? s[nextIdx] : ' ';
-      if (/\d/.test(prevChar) || /\d/.test(nextChar)) continue;
-      valid.push({ iso, index: m.index, length: m[0].length, raw: m[0] });
+    const ctx = contextISO || entryISO || todayISO();
+    const entry = entryISO || ctx;
+    const candidates = [];
+    const push = (index, length, raw, iso, kind, priority) =>
+      candidates.push({ index, length, raw, iso, kind, priority });
+
+    // Full numeric dates, year first: 2026/12/26, 2026-12-26, 2026 12 26
+    for (const m of s.matchAll(/(?<!\d)(\d{4})(?:\s*[\/\-.]\s*|\s+)(\d{1,2})(?:\s*[\/\-.]\s*|\s+)(\d{1,2})(?!\d)/g)) {
+      push(m.index, m[0].length, m[0], isoFromParts(Number(m[1]), Number(m[2]), Number(m[3])), 'full', 3);
     }
-    return valid;
+    // Full numeric dates, day first: 26/12/2026, 26-12-2026, 26.12.2026, 26/12/26
+    for (const m of s.matchAll(/(?<!\d)(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})(?!\d)/g)) {
+      let year = Number(m[3]);
+      if (year < 100) year += 2000;
+      push(m.index, m[0].length, m[0], isoFromParts(year, Number(m[2]), Number(m[1])), 'full', 3);
+    }
+    // Month names: 26 ديسمبر 2026 / 26 ديسمبر / ديسمبر 26، 2026
+    const monthRe1 = new RegExp(`(?<!\\d)(\\d{1,2})\\s+(?:من\\s+)?(${MONTH_ALT})(?:\\s+(\\d{4}))?(?!\\d)`, 'gi');
+    for (const m of s.matchAll(monthRe1)) {
+      const month = MONTH_NAMES.get(m[2].toLowerCase());
+      const iso = m[3]
+        ? isoFromParts(Number(m[3]), month, Number(m[1]))
+        : inferYearISO(month, Number(m[1]), ctx);
+      push(m.index, m[0].length, m[0], iso, 'month', 3);
+    }
+    const monthRe2 = new RegExp(`(${MONTH_ALT})\\s+(\\d{1,2})(?:\\s*[,،]?\\s*(\\d{4}))?(?!\\d)`, 'gi');
+    for (const m of s.matchAll(monthRe2)) {
+      const month = MONTH_NAMES.get(m[1].toLowerCase());
+      const iso = m[3]
+        ? isoFromParts(Number(m[3]), month, Number(m[2]))
+        : inferYearISO(month, Number(m[2]), ctx);
+      push(m.index, m[0].length, m[0], iso, 'month', 3);
+    }
+    // Day/month without year: 26/12 or 26-12 (dot form is left alone so a
+    // price like 26.12 is never swallowed as a date).
+    for (const m of s.matchAll(/(?<![\d\/\-.])(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?![\d\/\-.])/g)) {
+      const day = Number(m[1]);
+      const month = Number(m[2]);
+      if (month < 1 || month > 12 || day < 1 || day > 31) continue;
+      push(m.index, m[0].length, m[0], inferYearISO(month, day, ctx), 'short', 2);
+    }
+
+    // Resolve overlaps: earliest first, then strongest/longest match wins.
+    candidates.sort((a, b) => a.index - b.index || b.priority - a.priority || b.length - a.length);
+    const accepted = [];
+    for (const c of candidates) {
+      if (accepted.some((a) => c.index < a.index + a.length && a.index < c.index + c.length)) continue;
+      accepted.push(c);
+    }
+    accepted.sort((a, b) => a.index - b.index);
+
+    // Relative words only count when the line has no explicit date, so
+    // "مصروفات اليوم 26/12/2026" keeps the written date.
+    if (accepted.length === 0) {
+      const relRe = /(أول أمس|اول امس|البارحة|البارحه|أمس|امس|اليوم)/g;
+      for (const m of s.matchAll(relRe)) {
+        const before = m.index > 0 ? s[m.index - 1] : ' ';
+        const after = s[m.index + m[0].length] || ' ';
+        if (/[\p{L}\p{N}]/u.test(before) || /[\p{L}\p{N}]/u.test(after)) continue;
+        push(m.index, m[0].length, m[0], addDaysISO(entry, RELATIVE_DAYS.get(m[0])), 'relative', 1);
+        break;
+      }
+      return candidates.filter((c) => c.kind === 'relative');
+    }
+    return accepted;
   }
+
+  // WhatsApp export prefixes:
+  //   [26/12/2026, 9:41 م] الاسم: خبز YY 5
+  //   26/12/2026, 9:41 م - الاسم: خبز YY 5
+  const WHATSAPP_PREFIX_RE = /^\s*\[?\s*(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\s*[,،]\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:ص|م|AM|PM)?\s*(?:\]|\-)\s*[^:\n]{1,40}:\s*(.*)$/i;
 
   function parseExpenseLine(rawLine, currentDate, forcedCategory) {
     const cleaned = normalizeDigits(rawLine)
@@ -336,6 +455,7 @@
 
     for (let i = 0; i < rawTokens.length; i++) {
       const tok = rawTokens[i];
+      if (WEEKDAY_WORDS.has(tok)) continue;
 
       // Latin tag code (1 to 5 chars, optional *)
       if (/^[A-Za-z]{1,5}\*?$/.test(tok)) {
@@ -434,20 +554,47 @@
   }
 
   function parseBulkText(text, fallbackDate) {
-    const normalized = stripBidi(text);
-    const lines = normalized.split(/\r?\n/);
-    let currentDate = fallbackDate || todayISO();
+    const entryDate = fallbackDate || todayISO();
+    let currentDate = entryDate;
     const parsed = [];
+    let pendingFlags = [];
 
-    for (const rawLine of lines) {
+    const addItem = (itemText, date, forcedCategory) => {
+      const item = parseExpenseLine(itemText, date, forcedCategory);
+      if (!item) return null;
+      if (pendingFlags.length) {
+        item.flags = [...pendingFlags, ...(item.flags || [])];
+        pendingFlags = [];
+      }
+      parsed.push(item);
+      return item;
+    };
+
+    const processLine = (rawLine) => {
       const trimmed = normalizeDigits(rawLine).trim();
-      if (!trimmed) continue;
+      if (!trimmed) return;
 
-      const matches = findDateMatches(trimmed);
+      // WhatsApp timestamp prefix: its date governs this message and the
+      // dateless lines that follow it; the sender name is not an item.
+      const wa = trimmed.match(WHATSAPP_PREFIX_RE);
+      if (wa) {
+        const iso = toIsoDate(wa[1], currentDate);
+        if (iso) {
+          currentDate = iso;
+          const rest = (wa[2] || '').trim();
+          if (rest) processLine(rest);
+          return;
+        }
+        pendingFlags.push(`تاريخ غير صالح «${wa[1]}» — لم يُعتمد`);
+        const rest = (wa[2] || '').trim();
+        if (rest) processLine(rest);
+        return;
+      }
+
+      const matches = findDateMatches(trimmed, currentDate, entryDate);
       if (matches.length === 0) {
-        const item = parseExpenseLine(trimmed, currentDate);
-        if (item) parsed.push(item);
-        continue;
+        addItem(trimmed, currentDate);
+        return;
       }
 
       if (matches.length === 1) {
@@ -455,55 +602,60 @@
         const before = cleanDateRemainder(trimmed.slice(0, m.index));
         const after = cleanDateRemainder(trimmed.slice(m.index + m.length));
 
-        // Pure date header line (e.g. "29/9/2026" or "مثال 29/9/2026")
-        if (!before && !after) {
-          currentDate = m.iso;
-          continue;
+        if (!m.iso) {
+          // Invalid written date (e.g. 31/02/2026): never file it under a
+          // rolled-over month. Keep the current section date and flag it.
+          const combined = `${before} ${after}`.trim();
+          if (isHeaderRemainder(combined)) {
+            pendingFlags.push(`تاريخ غير صالح «${m.raw}» — لم يُعتمد، والبنود التالية في تاريخ القسم الحالي`);
+          } else {
+            pendingFlags.push(`تاريخ غير صالح «${m.raw}» — وُضع البند في تاريخ القسم الحالي`);
+            addItem(combined, currentDate);
+          }
+          return;
         }
 
-        // Line STARTS with a date (e.g. "29/9/2026 خبز عيش 1" or "[1/11/2026, 3:55 PM] معصوبYY 4")
-        // Route this item to m.iso and update currentDate for subsequent dateless lines
-        if (!before && after) {
-          currentDate = m.iso;
-          const item = parseExpenseLine(after, m.iso);
-          if (item) parsed.push(item);
-          continue;
-        }
-
-        // Inline date inside an item line (e.g. "مسحب YY 2 2026 12 05 طعام")
-        // Route ONLY THIS item to m.iso without hijacking currentDate for following dateless lines!
+        // A trailing explicit category after the date belongs to the item.
         let forcedCategory = null;
         let combined = before;
         if (after) {
           const afterToks = after.split(/\s+/).filter(Boolean);
-          if (afterToks.length === 1 && EXPLICIT_CATEGORIES.has(afterToks[0])) {
+          if (before && afterToks.length === 1 && EXPLICIT_CATEGORIES.has(afterToks[0])) {
             forcedCategory = EXPLICIT_CATEGORIES.get(afterToks[0]);
           } else {
             combined = `${before} ${after}`.trim();
           }
         }
-        const item = parseExpenseLine(combined, m.iso, forcedCategory);
-        if (item) parsed.push(item);
-        continue;
+
+        // The written date governs this line AND every following dateless
+        // line, whether it was a section header or inline in an item.
+        currentDate = m.iso;
+        if (isHeaderRemainder(combined)) return;
+        addItem(combined, m.iso, forcedCategory);
+        return;
       }
 
-      // Multiple dates on a single line (flattened copy-paste)
+      // Several dates flattened onto one line: each date opens its segment.
       const beforeFirst = cleanDateRemainder(trimmed.slice(0, matches[0].index));
-      if (beforeFirst) {
-        const preItem = parseExpenseLine(beforeFirst, currentDate);
-        if (preItem) parsed.push(preItem);
+      if (beforeFirst && !isHeaderRemainder(beforeFirst)) {
+        addItem(beforeFirst, currentDate);
       }
       for (let i = 0; i < matches.length; i++) {
         const cur = matches[i];
-        currentDate = cur.iso;
         const nextStart = i + 1 < matches.length ? matches[i + 1].index : trimmed.length;
         const seg = cleanDateRemainder(trimmed.slice(cur.index + cur.length, nextStart));
-        if (!seg) continue;
-        const item = parseExpenseLine(seg, currentDate);
-        if (item) parsed.push(item);
+        if (!cur.iso) {
+          pendingFlags.push(`تاريخ غير صالح «${cur.raw}» — لم يُعتمد`);
+          if (seg && !isHeaderRemainder(seg)) addItem(seg, currentDate);
+          continue;
+        }
+        currentDate = cur.iso;
+        if (!seg || isHeaderRemainder(seg)) continue;
+        addItem(seg, currentDate);
       }
-    }
+    };
 
+    for (const rawLine of stripBidi(text).split(/\r?\n/)) processLine(rawLine);
     return detectDuplicates(parsed);
   }
 
@@ -1048,7 +1200,7 @@
 
     const items = getPeriodItems();
     const bd = computeBreakdown(items);
-    document.getElementById('reportGrandTotal').textContent = `${fmtNum(bd.grandTotal)} ر.س`;
+    document.getElementById('reportGrandTotal').textContent = `${fmtMoney(bd.grandTotal)} ر.س`;
 
     // By tag
     const tagEl = document.getElementById('reportByTag');
@@ -1127,6 +1279,13 @@
     // WhatsApp settlement text
     const waText = buildWhatsappSummary(items, bd);
     document.getElementById('whatsappPreview').textContent = waText;
+    const badge = document.getElementById('sharePeriodBadge');
+    if (badge) {
+      const dates = [...new Set(items.map((i) => i.date))].sort();
+      badge.textContent = dates.length === 0 ? ''
+        : dates.length === 1 ? formatDateAr(dates[0]).short
+        : `${formatDateAr(dates[0]).mini} ← ${formatDateAr(dates[dates.length - 1]).mini}`;
+    }
   }
 
   function buildWhatsappSummary(items, bd) {
@@ -1134,27 +1293,28 @@
     const dates = [...new Set(items.map((i) => i.date))].sort();
     const from = formatDateAr(dates[0]).short;
     const to = formatDateAr(dates[dates.length - 1]).short;
+    const period = dates.length === 1 ? from : `${from} ← ${to}`;
     const lines = [
       `📊 *ملخص مصروفات SARF*`,
-      `الفترة: ${from} ← ${to} (${dates.length} أيام • ${items.length} بند)`,
-      `━━━━━━━━━━━━━━━━`
+      `${period} • ${dayCountAr(dates.length)} • ${itemCountAr(items.length)}`,
+      ''
     ];
 
     const tagEntries = [...bd.byTag.entries()].sort((a, b) => b[1] - a[1]);
     for (const [k, v] of tagEntries) {
       const label = k.includes(' ') ? k : getAccountDisplay(k).label;
-      lines.push(`• ${label}: *${fmtNum(v)} ر.س*`);
+      lines.push(`• ${label}: *${fmtMoney(v)} ر.س*`);
     }
 
-    lines.push(`━━━━━━━━━━━━━━━━`);
-    lines.push(`💰 *الإجمالي الكلي: ${fmtNum(bd.grandTotal)} ر.س*`);
+    lines.push('');
+    lines.push(`💰 *الإجمالي: ${fmtMoney(bd.grandTotal)} ر.س*`);
 
     const flagged = items.filter((i) => !i.reviewed && i.flags?.length);
     if (flagged.length > 0) {
       lines.push('');
-      lines.push(`⚠️ *ملاحظات للمراجعة (${flagged.length}):*`);
+      lines.push(`⚠️ *للمراجعة (${flagged.length}):*`);
       flagged.slice(0, 5).forEach((f) => {
-        lines.push(`- ${formatDateAr(f.date).mini} | ${f.name} (${fmtNum(f.price)}): ${f.flags[0]}`);
+        lines.push(`- ${formatDateAr(f.date).mini} | ${f.name} (${fmtMoney(f.price)}): ${f.flags[0]}`);
       });
     }
 
@@ -1288,8 +1448,15 @@
     const datesCount = new Set(pendingParsed.map((i) => i.date)).size;
     const flagged = pendingParsed.filter((i) => i.flags?.length);
 
-    document.getElementById('previewSummaryTitle').textContent = `تم استخراج ${pendingParsed.length} بندًا (${datesCount} أيام)`;
-    document.getElementById('previewSummarySub').textContent = `الإجمالي: ${fmtNum(total)} ر.س`;
+    document.getElementById('previewSummaryTitle').textContent = `تم استخراج ${itemCountAr(pendingParsed.length)}`;
+    const distEl = document.getElementById('previewDateDist');
+    if (distEl) {
+      const counts = new Map();
+      for (const it of pendingParsed) counts.set(it.date, (counts.get(it.date) || 0) + 1);
+      distEl.innerHTML = [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([d, c]) => `<span class="dist-chip">${formatDateAr(d).mini} · ${c}</span>`).join('');
+    }
+    document.getElementById('previewSummarySub').textContent = `${dayCountAr(datesCount)} • الإجمالي: ${fmtMoney(total)} ر.س`;
 
     const warnEl = document.getElementById('parseWarnings');
     if (flagged.length > 0) {
@@ -1319,14 +1486,14 @@
           <div class="preview-row ${it.flags?.length ? 'flagged' : ''}">
             <span class="preview-name">${escapeHtml(it.name)} ${it.flags?.length ? '⚠️' : ''}</span>
             <span>${tagsHtml}</span>
-            <span class="preview-price">${fmtPrice(it.price)} ر.س</span>
+            <span class="preview-price">${fmtMoney(it.price)} ر.س</span>
           </div>`;
       }).join('');
       return `
         <div class="preview-day-group">
           <div class="preview-day-head">
             <span>${escapeHtml(dInfo.dayName)} • ${escapeHtml(dInfo.short)} <small>(${group.length} بنود)</small></span>
-            <strong>${fmtPrice(daySum)} ر.س</strong>
+            <strong>${fmtMoney(daySum)} ر.س</strong>
           </div>
           ${rows}
         </div>`;
@@ -1394,7 +1561,7 @@
       const text = e.clipboardData?.getData('text') || '';
       if (!text) return;
       const hasNewline = /\r?\n/.test(text.trim());
-      const hasDate = findDateMatches(text).length > 0;
+      const hasDate = findDateMatches(text, todayISO(), todayISO()).length > 0;
       if (hasNewline || hasDate) {
         e.preventDefault();
         quickInputEl.value = '';
@@ -1405,7 +1572,7 @@
         if (pendingParsed.length > 0) {
           const daysCount = new Set(pendingParsed.map((x) => x.date)).size;
           renderParsePreview();
-          showToast(`تم فصل القائمة تلقائيًا إلى ${daysCount} أيام ✓`);
+          showToast(`تم فصل القائمة تلقائيًا: ${dayCountAr(daysCount)} ✓`);
         }
       }
     });
@@ -1449,7 +1616,7 @@
         if (pendingParsed.length > 0) {
           renderParsePreview();
           const daysCount = new Set(pendingParsed.map((x) => x.date)).size;
-          showToast(`تم تحليل ${pendingParsed.length} بندًا في ${daysCount} أيام`);
+          showToast(`تم تحليل ${itemCountAr(pendingParsed.length)} في ${dayCountAr(daysCount)}`);
         }
       }, 30);
     });

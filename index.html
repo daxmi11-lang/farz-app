@@ -155,6 +155,7 @@
               <div>
                 <h3 id="previewSummaryTitle">نتيجة التحليل</h3>
                 <p id="previewSummarySub" class="muted"></p>
+                <div id="previewDateDist" class="preview-dist" aria-label="توزيع البنود على التواريخ"></div>
               </div>
               <label class="inline-check">
                 <input type="checkbox" id="replaceModeToggle" />
@@ -219,16 +220,26 @@
           </div>
         </div>
 
-        <!-- Export / WhatsApp Settlement -->
-        <div class="card">
+        <!-- Share / Export -->
+        <div class="card share-card">
           <div class="card-head">
-            <h2>المشاركة والتصدير</h2>
+            <h2>التصفية والمشاركة</h2>
+            <span id="sharePeriodBadge" class="share-badge"></span>
           </div>
-          <pre id="whatsappPreview" class="wa-preview"></pre>
-          <div class="btn-row">
-            <button id="copyWhatsappBtn" type="button" class="btn-primary">نسخ الملخص</button>
-            <button id="shareWhatsappBtn" type="button" class="btn-secondary">مشاركة</button>
-            <button id="exportCsvBtn" type="button" class="btn-secondary">تصدير CSV</button>
+          <pre id="whatsappPreview" class="wa-preview" aria-label="معاينة رسالة المشاركة"></pre>
+          <div class="share-actions">
+            <button id="copyWhatsappBtn" type="button" class="btn-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              نسخ
+            </button>
+            <button id="shareWhatsappBtn" type="button" class="btn-secondary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+              مشاركة
+            </button>
+            <button id="exportCsvBtn" type="button" class="btn-secondary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              CSV
+            </button>
           </div>
         </div>
       </section>
@@ -408,7 +419,7 @@
       <div id="helpTopics">
         <article class="help-topic" data-keywords="واتساب ملاحظات لصق تحليل قائمة ريال">
           <h4>اللصق الذكي</h4>
-          <p>الصق قائمتك بأي ترتيب؛ «ريال» تُحسب 1، والرموز الملتصقة مثل <code>1.5YY</code> تُفصل تلقائيًا. راجع المعاينة ثم اضغط «اعتماد».</p>
+          <p>اكتب التاريخ قبل بنوده — <code>26/12</code> أو <code>26 ديسمبر</code> أو «أمس» — وكل بند يروح لتاريخه المكتوب. «ريال» تُحسب 1، والرموز الملتصقة مثل <code>1.5YY</code> تُفصل تلقائيًا. راجع توزيع التواريخ في المعاينة ثم اضغط «اعتماد».</p>
         </article>
         <article class="help-topic" data-keywords="رمز حساب شخص مشترك مزدوج تقسيم">
           <h4>الرموز والحسابات</h4>

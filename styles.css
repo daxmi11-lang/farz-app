@@ -1937,3 +1937,86 @@ code {
 .help-topic p { margin: 0; color: var(--muted); font-size: 0.88rem; }
 
 .brand h1, .sidebar-brand strong { letter-spacing: 0.06em; }
+
+/* Compact windows & share card (sizes reviewed down, touch targets kept) */
+.card { padding: 15px; }
+.card-head { margin-bottom: 10px; }
+.view { gap: 12px; }
+.modal-sheet {
+  max-width: 520px;
+  max-height: 86dvh;
+  border-radius: 20px 20px 0 0;
+  padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
+}
+.sheet-handle { margin-bottom: 7px; }
+.modal-head { margin-bottom: 8px; }
+.modal-head h3 { font-size: 1rem; }
+.form-grid { gap: 8px; }
+.field { gap: 3px; font-size: 0.8rem; }
+.field input, .field select { padding: 8px 10px; min-height: 42px; }
+.help-topic { padding: 9px 2px; }
+.help-topic h4 { font-size: 0.92rem; }
+.help-topic p { font-size: 0.86rem; }
+.paste-area { padding: 10px 12px; line-height: 1.6; }
+.preview-list { max-height: 300px; }
+.preview-dist { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.dist-chip {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-radius: 99px;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.share-card .card-head { margin-bottom: 9px; }
+.share-badge {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 99px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.share-badge:empty { display: none; }
+.wa-preview {
+  padding: 11px 12px;
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  max-height: 200px;
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.share-actions { display: grid; grid-template-columns: 1.2fr 1fr 0.8fr; gap: 8px; }
+.share-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.share-actions svg { width: 16px; height: 16px; flex: none; }
+.report-controls { gap: 8px; }
+
+@media (min-width: 1024px) {
+  .card { padding: 19px; }
+  .modal { padding: 16px; }
+  .modal-sheet { max-width: 500px; padding: 18px; border-radius: 20px; }
+  .modal-head h3 { font-size: 1.08rem; }
+  .field { font-size: 0.88rem; }
+  .field input, .field select { padding: 9px 11px; font-size: 0.96rem; }
+  .wa-preview { font-size: 0.9rem; max-height: 240px; padding: 14px; }
+  .preview-list { max-height: 440px; }
+  .paste-area { min-height: 300px; }
+}
+@media (max-width: 380px) {
+  .card { padding: 13px; }
+  .modal-sheet { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .share-actions button { font-size: 0.84rem; padding: 8px 6px; }
+}
