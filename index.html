@@ -104,6 +104,9 @@
             type="text"
             placeholder="أضف سريعًا: مسحب YY 2 أو خبز ريال..."
             aria-label="إضافة بند سريع"
+            enterkeyhint="done"
+            autocapitalize="off"
+            spellcheck="false"
           />
           <button type="submit" class="btn-primary btn-round" aria-label="إضافة">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -114,10 +117,10 @@
         <div class="toolbar">
           <div class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input id="searchInput" type="search" placeholder="ابحث عن صنف أو تاريخ..." aria-label="بحث" />
+            <input id="searchInput" type="search" placeholder="ابحث عن صنف أو حساب أو مبلغ..." aria-label="بحث في المصروفات" enterkeyhint="search" autocapitalize="off" spellcheck="false" />
           </div>
         </div>
-        <div id="tagFilterStrip" class="chip-strip" role="tablist" aria-label="تصفية حسب الرمز"></div>
+        <div id="tagFilterStrip" class="chip-strip" role="group" aria-label="تصفية حسب الرمز"></div>
 
         <!-- Grouped Daily Expense List -->
         <div id="ledgerList" class="ledger-list"></div>
@@ -136,6 +139,8 @@
 
             <textarea
               id="pasteInput"
+              aria-label="نص المصروفات للتحليل الذكي"
+              spellcheck="false"
               class="paste-area"
               rows="11"
               placeholder="مثال:&#10;9/10/2026&#10;مسحب YY 2&#10;توت ZZ1&#10;خبز عيش ريال&#10;وقود 94 Kh Db"
@@ -309,7 +314,7 @@
             <div class="budget-settings">
               <label class="field">
                 <span>سقف المصروف (ر.س — اتركه 0 للإخفاء)</span>
-                <input id="budgetCapInput" type="number" min="0" step="10" placeholder="مثال: 1000" />
+                <input id="budgetCapInput" type="number" min="0" step="10" inputmode="decimal" placeholder="مثال: 1000" />
               </label>
               <label class="toggle-row card-compact" style="margin-top: 4px;">
                 <span>إظهار المقابل بالدولار (<code>USD</code>) بجانب الأسعار</span>
@@ -415,7 +420,7 @@ service cloud.firestore {
         </div>
       </div>
       <div class="nav-items">
-        <button type="button" class="nav-btn active" data-view="ledger">
+        <button type="button" class="nav-btn active" data-view="ledger" aria-current="page">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
           <span>السجل</span>
         </button>
@@ -452,7 +457,7 @@ service cloud.firestore {
         </label>
         <label class="field">
           <span>السعر (ر.س)</span>
-          <input id="editItemPrice" type="number" step="0.01" min="0" required />
+          <input id="editItemPrice" type="number" step="0.01" min="0" inputmode="decimal" required />
         </label>
         <label class="field">
           <span>التاريخ</span>
@@ -495,7 +500,10 @@ service cloud.firestore {
   </div>
 
   <!-- Toast -->
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastAction" type="button" class="toast-action hidden"></button>
+  </div>
 
   <script src="./app.js"></script>
 </body>

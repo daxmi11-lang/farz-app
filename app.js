@@ -173,7 +173,7 @@
   };
 
   const formatDateAr = (iso) => {
-    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { dayName: '', short: iso || '', mini: iso || '' };
     const [y, m, d] = iso.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
     const dayName = dt.toLocaleDateString('ar-SA', { weekday: 'long' });
@@ -189,7 +189,7 @@
   };
 
   const getCanonicalCode = (rawCode) => {
-    const clean = rawCode.replace(/\*/g, '').trim().toUpperCase();
+    const clean = String(rawCode || '').replace(/\*/g, '').trim().toUpperCase();
     if (!clean) return '';
     return clean;
   };
@@ -523,37 +523,118 @@
     };
   }
 
+  // ---- Data sanitization (localStorage / backup restore / cloud) ----
+  // Older backups or partially-written data must never break rendering or
+  // silently wipe the ledger: every external state passes through here.
+  const isValidISODate = (iso) => {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  };
+
+  function sanitizeItem(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    const price = Number(raw.price);
+    if (!name && !(Number.isFinite(price) && price > 0)) return null;
+    const tags = Array.isArray(raw.tags)
+      ? [...new Set(raw.tags.map(getCanonicalCode).filter(Boolean))]
+      : [];
+    return {
+      id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
+      name: name || 'بند بدون اسم',
+      price: Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : 0,
+      date: isValidISODate(raw.date) ? raw.date : todayISO(),
+      tags,
+      category: typeof raw.category === 'string' && raw.category.trim() ? raw.category.trim() : detectCategory(name),
+      note: typeof raw.note === 'string' ? raw.note : '',
+      flags: Array.isArray(raw.flags)
+        ? raw.flags.filter((f) => typeof f === 'string' && !f.startsWith('تكرر بنفس اليوم'))
+        : [],
+      reviewed: raw.reviewed === true
+    };
+  }
+
+  function sanitizeAccounts(raw) {
+    const out = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [key, acc] of Object.entries(raw)) {
+        if (!acc || typeof acc !== 'object') continue;
+        const code = getCanonicalCode(acc.code || key);
+        if (!code) continue;
+        out[code] = {
+          code,
+          label: typeof acc.label === 'string' && acc.label.trim() ? acc.label.trim() : code,
+          color: /^#[0-9a-fA-F]{6}$/.test(acc.color || '')
+            ? acc.color
+            : PALETTE[Object.keys(out).length % PALETTE.length],
+          core: acc.core === true
+        };
+      }
+    }
+    return Object.keys(out).length ? out : structuredClone(DEFAULT_ACCOUNTS);
+  }
+
+  function sanitizeSettings(raw, base = {}) {
+    const s = raw && typeof raw === 'object' ? raw : {};
+    return {
+      theme: s.theme === 'dark' || s.theme === 'light' ? s.theme : (base.theme || 'light'),
+      splitCompound: s.splitCompound !== false,
+      untaggedMode: s.untaggedMode === 'split_core' ? 'split_core' : 'shared_bucket',
+      budgetCap: Math.max(0, Number(s.budgetCap) || 0),
+      showUsd: s.showUsd !== false
+    };
+  }
+
+  // Returns a safe state, or null when the payload is not a ledger at all.
+  function normalizeState(parsed, baseSettings) {
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) return null;
+    const seenIds = new Set();
+    const items = [];
+    for (const raw of parsed.items) {
+      const it = sanitizeItem(raw);
+      if (!it) continue;
+      if (seenIds.has(it.id)) it.id = uid();
+      seenIds.add(it.id);
+      items.push(it);
+    }
+    return {
+      items,
+      accounts: sanitizeAccounts(parsed.accounts),
+      settings: sanitizeSettings(parsed.settings, baseSettings)
+    };
+  }
+
   function loadState() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createInitialState();
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.items)) return createInitialState();
-      const cleanedItems = parsed.items.map((it) => ({
-        ...it,
-        flags: (it.flags || []).filter((f) => !f.startsWith('تكرر بنفس اليوم'))
-      }));
-      return {
-        items: cleanedItems,
-        accounts: parsed.accounts && Object.keys(parsed.accounts).length ? parsed.accounts : structuredClone(DEFAULT_ACCOUNTS),
-        settings: {
-          theme: parsed.settings?.theme || 'light',
-          splitCompound: parsed.settings?.splitCompound !== false,
-          untaggedMode: parsed.settings?.untaggedMode || 'shared_bucket',
-          budgetCap: Number(parsed.settings?.budgetCap) || 0,
-          showUsd: parsed.settings?.showUsd !== false
-        }
-      };
+      const normalized = normalizeState(JSON.parse(raw));
+      if (normalized) return normalized;
+      throw new Error('invalid stored state');
     } catch {
+      // Preserve the unreadable payload instead of overwriting it with the
+      // sample data, so nothing is lost if it can be recovered manually.
+      if (raw) {
+        try { localStorage.setItem(STORAGE_KEY + '_corrupt_backup', raw); } catch { /* ignore */ }
+      }
       return createInitialState();
     }
   }
 
+  let saveWarned = false;
   function saveState(skipCloud = false) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      saveWarned = false;
     } catch (e) {
       console.warn('Could not save state', e);
+      if (!saveWarned) {
+        saveWarned = true;
+        showToast('تنبيه: تعذّر الحفظ على الجهاز — خذ نسخة احتياطية من الإعدادات');
+      }
     }
     if (!skipCloud && typeof scheduleCloudPush === 'function') {
       scheduleCloudPush();
@@ -635,12 +716,41 @@
 
   // Toast helper
   let toastTimer = null;
-  function showToast(msg) {
+  // Optional action (e.g. «تراجع» after a delete) shown inside the toast.
+  function showToast(msg, actionLabel, onAction) {
     const el = document.getElementById('toast');
-    el.textContent = msg;
+    const textEl = document.getElementById('toastText');
+    const btn = document.getElementById('toastAction');
+    if (textEl) textEl.textContent = msg;
+    else el.textContent = msg;
+    if (btn) {
+      if (actionLabel && typeof onAction === 'function') {
+        btn.textContent = actionLabel;
+        btn.classList.remove('hidden');
+        btn.onclick = () => {
+          clearTimeout(toastTimer);
+          el.classList.add('hidden');
+          onAction();
+        };
+      } else {
+        btn.classList.add('hidden');
+        btn.onclick = null;
+      }
+    }
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), actionLabel ? 6000 : 2400);
+  }
+
+  // Snapshot-based undo for destructive actions (delete / clear / replace).
+  function toastWithUndo(msg, snapshotItems) {
+    showToast(msg, 'تراجع', () => {
+      state.items = snapshotItems;
+      syncAccountsFromItems(state.items);
+      saveState();
+      renderAll();
+      showToast('تم التراجع ✓');
+    });
   }
 
   // Theme
@@ -654,16 +764,33 @@
   }
 
   // Filtering helpers
+  // Arabic-friendly search: unify hamza/taa-marbuta/alef-maqsura, strip
+  // diacritics and tatweel, and accept Arabic-Indic digits (٢٥ = 25).
+  const normalizeSearchText = (str) =>
+    normalizeDigits(str)
+      .toLowerCase()
+      .replace(/[ً-ٰٟ]/g, '')
+      .replace(/ـ/g, '')
+      .replace(/[إأآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي');
+
   function getFilteredItems() {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery.trim());
     return state.items.filter((it) => {
-      if (activeTagFilter === '__SHARED__' && it.tags.length > 0) return false;
+      const tags = it.tags || [];
+      if (activeTagFilter === '__SHARED__' && tags.length > 0) return false;
       if (activeTagFilter === '__FLAGGED__' && (it.reviewed || !it.flags?.length)) return false;
       if (activeTagFilter !== 'ALL' && activeTagFilter !== '__SHARED__' && activeTagFilter !== '__FLAGGED__') {
-        if (!it.tags.includes(activeTagFilter)) return false;
+        if (!tags.includes(activeTagFilter)) return false;
       }
       if (q) {
-        const hay = `${it.name} ${it.date} ${it.category} ${it.tags.join(' ')} ${it.note || ''}`.toLowerCase();
+        const labels = tags.map((c) => getAccountDisplay(c).label).join(' ');
+        const hay = normalizeSearchText(
+          `${it.name} ${it.date} ${it.category || ''} ${tags.join(' ')} ${labels} ${it.note || ''} ${fmtNum(it.price)}`
+        );
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -769,17 +896,17 @@
     // Filter chips
     const strip = document.getElementById('tagFilterStrip');
     const usedCodes = [...new Set(state.items.flatMap((i) => i.tags))].sort();
-    let chipsHtml = `<button class="chip ${activeTagFilter === 'ALL' ? 'active' : ''}" data-filter="ALL">الكل (${state.items.length})</button>`;
+    let chipsHtml = `<button type="button" class="chip ${activeTagFilter === 'ALL' ? 'active' : ''}" data-filter="ALL" aria-pressed="${activeTagFilter === 'ALL'}">الكل (${state.items.length})</button>`;
     if (flaggedItems.length > 0) {
-      chipsHtml += `<button class="chip chip-warn ${activeTagFilter === '__FLAGGED__' ? 'active' : ''}" data-filter="__FLAGGED__">للمراجعة (${flaggedItems.length})</button>`;
+      chipsHtml += `<button type="button" class="chip chip-warn ${activeTagFilter === '__FLAGGED__' ? 'active' : ''}" data-filter="__FLAGGED__" aria-pressed="${activeTagFilter === '__FLAGGED__'}">للمراجعة (${flaggedItems.length})</button>`;
     }
     const sharedCount = state.items.filter((i) => i.tags.length === 0).length;
     if (sharedCount > 0) {
-      chipsHtml += `<button class="chip ${activeTagFilter === '__SHARED__' ? 'active' : ''}" data-filter="__SHARED__"><span class="chip-dot" style="background:${SHARED_COLOR}"></span>عام / مشترك</button>`;
+      chipsHtml += `<button type="button" class="chip ${activeTagFilter === '__SHARED__' ? 'active' : ''}" data-filter="__SHARED__" aria-pressed="${activeTagFilter === '__SHARED__'}"><span class="chip-dot" style="background:${SHARED_COLOR}"></span>عام / مشترك</button>`;
     }
     for (const c of usedCodes) {
       const acc = getAccountDisplay(c);
-      chipsHtml += `<button class="chip ${activeTagFilter === c ? 'active' : ''}" data-filter="${escapeHtml(c)}"><span class="chip-dot" style="background:${acc.color}"></span>${escapeHtml(acc.label)}</button>`;
+      chipsHtml += `<button type="button" class="chip ${activeTagFilter === c ? 'active' : ''}" data-filter="${escapeHtml(c)}" aria-pressed="${activeTagFilter === c}"><span class="chip-dot" style="background:${acc.color}"></span>${escapeHtml(acc.label)}</button>`;
     }
     strip.innerHTML = chipsHtml;
     strip.querySelectorAll('.chip').forEach((btn) => {
@@ -825,7 +952,7 @@
           : '';
 
         return `
-          <div class="item-row ${hasFlag ? 'has-flag' : ''}" data-id="${escapeHtml(it.id)}">
+          <div class="item-row ${hasFlag ? 'has-flag' : ''}" data-id="${escapeHtml(it.id)}" tabindex="0" role="button" aria-label="تعديل ${escapeHtml(it.name)}">
             <div class="item-main">
               <div class="item-title-line">
                 <span class="item-name">${escapeHtml(it.name)}</span>
@@ -868,6 +995,13 @@
         if (e.target.closest('.row-action-btn')) return;
         openEditModal(row.dataset.id);
       });
+      row.addEventListener('keydown', (e) => {
+        if (e.target !== row) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openEditModal(row.dataset.id);
+        }
+      });
     });
     listEl.querySelectorAll('.row-edit-btn').forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -881,10 +1015,11 @@
         const id = btn.dataset.del;
         const target = state.items.find((x) => x.id === id);
         if (!target) return;
+        const snapshot = structuredClone(state.items);
         state.items = detectDuplicates(state.items.filter((x) => x.id !== id));
         saveState();
         renderAll();
-        showToast(`تم حذف: ${target.name}`);
+        toastWithUndo(`تم حذف: ${target.name}`, snapshot);
       });
     });
   }
@@ -893,10 +1028,10 @@
   function renderReports() {
     const months = [...new Set(state.items.map((i) => i.date.slice(0, 7)))].sort().reverse();
     const pStrip = document.getElementById('periodStrip');
-    let pHtml = `<button class="chip ${activePeriod === 'ALL' ? 'active' : ''}" data-period="ALL">الكل</button>`;
-    pHtml += `<button class="chip ${activePeriod === '7D' ? 'active' : ''}" data-period="7D">آخر 7 أيام</button>`;
+    let pHtml = `<button type="button" class="chip ${activePeriod === 'ALL' ? 'active' : ''}" data-period="ALL" aria-pressed="${activePeriod === 'ALL'}">الكل</button>`;
+    pHtml += `<button type="button" class="chip ${activePeriod === '7D' ? 'active' : ''}" data-period="7D" aria-pressed="${activePeriod === '7D'}">آخر 7 أيام</button>`;
     for (const m of months) {
-      pHtml += `<button class="chip ${activePeriod === m ? 'active' : ''}" data-period="${m}">${m}</button>`;
+      pHtml += `<button type="button" class="chip ${activePeriod === m ? 'active' : ''}" data-period="${m}" aria-pressed="${activePeriod === m}">${m}</button>`;
     }
     pStrip.innerHTML = pHtml;
     pStrip.querySelectorAll('.chip').forEach((btn) => {
@@ -1068,7 +1203,7 @@
     pWrap.classList.toggle('hidden', state.settings.untaggedMode !== 'split_core');
     pWrap.innerHTML = codes.map((c) => {
       const acc = state.accounts[c];
-      return `<button type="button" class="chip ${acc.core ? 'active' : ''}" data-core="${escapeHtml(c)}">${escapeHtml(acc.label)}</button>`;
+      return `<button type="button" class="chip ${acc.core ? 'active' : ''}" data-core="${escapeHtml(c)}" aria-pressed="${!!acc.core}">${escapeHtml(acc.label)}</button>`;
     }).join('');
     pWrap.querySelectorAll('.chip').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1110,6 +1245,7 @@
   }
 
   // Edit Modal
+  let lastFocusedEl = null;
   function openEditModal(id) {
     const it = state.items.find((x) => x.id === id);
     if (!it) return;
@@ -1129,11 +1265,18 @@
       flagBox.classList.add('hidden');
     }
 
+    lastFocusedEl = document.activeElement;
     document.getElementById('editModal').classList.remove('hidden');
+    document.getElementById('editItemName').focus();
+    document.getElementById('editItemName').select?.();
   }
 
   function closeEditModal() {
-    document.getElementById('editModal').classList.add('hidden');
+    const modal = document.getElementById('editModal');
+    if (modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    if (lastFocusedEl && document.contains(lastFocusedEl)) lastFocusedEl.focus?.();
+    lastFocusedEl = null;
   }
 
   // Navigation
@@ -1141,7 +1284,10 @@
     document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
     document.getElementById(`view-${viewName}`).classList.add('active');
     document.querySelectorAll('.nav-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.view === viewName);
+      const isActive = b.dataset.view === viewName;
+      b.classList.toggle('active', isActive);
+      if (isActive) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
     if (viewName === 'reports') renderReports();
     if (viewName === 'settings') renderSettings();
@@ -1207,28 +1353,36 @@
 
   // Export CSV (Excel friendly with UTF-8 BOM)
   function exportCSV() {
-    const items = getPeriodItems();
+    const items = [...getPeriodItems()].sort((a, b) => a.date.localeCompare(b.date));
     const header = ['التاريخ', 'الصنف', 'السعر', 'الرموز', 'التصنيف', 'ملاحظات', 'تنبيه'];
     const rows = items.map((i) => [
       i.date,
       i.name,
       fmtNum(i.price),
-      i.tags.length ? i.tags.join(' ') : 'مشترك',
+      (i.tags || []).length ? i.tags.join(' ') : 'مشترك',
       i.category || '',
       i.note || '',
       (!i.reviewed && i.flags?.length) ? i.flags.join(' | ') : ''
     ]);
+    // Neutralize spreadsheet formula injection (=, +, -, @ at cell start).
+    const cell = (v) => {
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
     const csv = '\uFEFF' + [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
+      .map((r) => r.map(cell).join(','))
+      .join('\r\n');
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `farz-expenses-${todayISO()}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('تم تصدير ملف Excel (CSV)');
   }
 
@@ -1347,6 +1501,9 @@
     document.getElementById('commitParsedBtn').addEventListener('click', () => {
       if (!pendingParsed.length) return;
       const replace = document.getElementById('replaceModeToggle').checked;
+      if (replace && state.items.length &&
+          !confirm(`سيتم استبدال السجل الحالي (${state.items.length} بندًا) بالبنود الجديدة. متابعة؟`)) return;
+      const snapshot = structuredClone(state.items);
       state.items = replace ? [...pendingParsed] : [...state.items, ...pendingParsed];
       syncAccountsFromItems(pendingParsed);
       state.items = detectDuplicates(state.items);
@@ -1358,7 +1515,7 @@
       renderParsePreview();
       renderAll();
       switchView('ledger');
-      showToast(`تم اعتماد ${count} بندًا بنجاح ✓`);
+      toastWithUndo(`تم اعتماد ${count} بندًا بنجاح ✓`, snapshot);
     });
 
     // Reports controls
@@ -1450,8 +1607,10 @@
       const a = document.createElement('a');
       a.href = url;
       a.download = `farz-backup-${todayISO()}.json`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('تم حفظ النسخة الاحتياطية');
     });
 
@@ -1461,12 +1620,21 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const restored = JSON.parse(reader.result);
-          if (!Array.isArray(restored.items)) throw new Error('invalid');
-          state = restored;
+          const normalized = normalizeState(JSON.parse(reader.result), state.settings);
+          if (!normalized) throw new Error('invalid');
+          if (!confirm(`استعادة ${normalized.items.length} بندًا من النسخة الاحتياطية بدل السجل الحالي (${state.items.length} بندًا)؟`)) return;
+          const previous = structuredClone(state);
+          state = normalized;
+          syncAccountsFromItems(state.items);
+          activeTagFilter = 'ALL';
           saveState();
           renderAll();
-          showToast('تمت استعادة البيانات بنجاح ✓');
+          showToast('تمت استعادة البيانات بنجاح ✓', 'تراجع', () => {
+            state = previous;
+            saveState();
+            renderAll();
+            showToast('تم التراجع عن الاستعادة ✓');
+          });
         } catch {
           showToast('ملف النسخة الاحتياطية غير صالح');
         }
@@ -1484,16 +1652,33 @@
     });
 
     document.getElementById('clearAllBtn').addEventListener('click', () => {
-      if (!confirm('هل تريد مسح جميع البنود المسجلة؟')) return;
+      if (!state.items.length) { showToast('السجل فارغ أصلًا'); return; }
+      if (!confirm(`هل تريد مسح جميع البنود المسجلة (${state.items.length} بندًا)؟`)) return;
+      const snapshot = structuredClone(state.items);
       state.items = [];
+      activeTagFilter = 'ALL';
       saveState();
       renderAll();
-      showToast('تم مسح السجل');
+      toastWithUndo('تم مسح السجل', snapshot);
     });
 
     // Edit Modal
     document.getElementById('editBackdrop').addEventListener('click', closeEditModal);
     document.getElementById('closeEditBtn').addEventListener('click', closeEditModal);
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('editModal');
+      if (modal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') { closeEditModal(); return; }
+      if (e.key !== 'Tab') return;
+      // Keep keyboard focus inside the dialog while it is open.
+      const focusables = [...modal.querySelectorAll('button, input, select, textarea, [tabindex]')]
+        .filter((el) => !el.disabled && el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
 
     document.getElementById('resolveFlagBtn').addEventListener('click', () => {
       const id = document.getElementById('editItemId').value;
@@ -1543,11 +1728,13 @@
 
     document.getElementById('deleteItemBtn').addEventListener('click', () => {
       const id = document.getElementById('editItemId').value;
+      const target = state.items.find((x) => x.id === id);
+      const snapshot = structuredClone(state.items);
       state.items = detectDuplicates(state.items.filter((x) => x.id !== id));
       saveState();
       closeEditModal();
       renderAll();
-      showToast('تم حذف البند');
+      toastWithUndo(target ? `تم حذف: ${target.name}` : 'تم حذف البند', snapshot);
     });
 
     // PWA Install prompt
@@ -1785,19 +1972,14 @@
   }
 
   function applyRemoteData(data) {
-    if (!data || !Array.isArray(data.items)) return;
+    const normalized = normalizeState(data, state.settings);
+    if (!normalized) return;
     cloudRuntime.isApplyingRemote = true;
     try {
-      state.items = data.items;
-      if (data.accounts && typeof data.accounts === 'object' && Object.keys(data.accounts).length) {
-        state.accounts = data.accounts;
-      }
-      if (data.settings && typeof data.settings === 'object') {
-        state.settings.splitCompound = data.settings.splitCompound !== false;
-        if (data.settings.untaggedMode) state.settings.untaggedMode = data.settings.untaggedMode;
-        if (typeof data.settings.budgetCap === 'number') state.settings.budgetCap = data.settings.budgetCap;
-        if (typeof data.settings.showUsd === 'boolean') state.settings.showUsd = data.settings.showUsd;
-      }
+      // Theme stays a per-device preference; everything else follows cloud.
+      normalized.settings.theme = state.settings.theme;
+      state = normalized;
+      syncAccountsFromItems(state.items);
       saveState(true);
       renderAll();
     } finally {
@@ -1937,7 +2119,13 @@
   // Register Service Worker
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        // Installed PWAs can stay open for days; check for a new version
+        // whenever the app returns to the foreground.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+      }).catch(() => {});
     });
   }
 

@@ -2078,3 +2078,48 @@ code {
     font-size: 0.94rem;
   }
 }
+
+/* Toast action (undo) + keyboard focus + reduced motion */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: normal;
+  text-align: center;
+}
+
+.toast-action {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: #5eead4;
+  font-weight: 800;
+  font-size: 0.85rem;
+  padding: 4px 2px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+[data-theme="dark"] .toast-action {
+  color: #0f766e;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.item-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
