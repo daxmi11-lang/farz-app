@@ -37,10 +37,6 @@
       </div>
 
       <div class="top-actions">
-        <button id="syncBadge" class="sync-badge" type="button" title="حالة المزامنة السحابية">
-          <span class="sync-dot"></span>
-          <span id="syncBadgeText">محلي</span>
-        </button>
         <button id="installBtn" class="btn-chip hidden" type="button" title="تثبيت التطبيق على الجوال">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           <span>تثبيت</span>
@@ -102,7 +98,7 @@
           <input
             id="quickAddInput"
             type="text"
-            placeholder="أضف سريعًا: مسحب YY 2 أو خبز ريال..."
+            placeholder="أضف مصروفًا… مثال: خبز ريال"
             aria-label="إضافة بند سريع"
             enterkeyhint="done"
             autocapitalize="off"
@@ -117,7 +113,7 @@
         <div class="toolbar">
           <div class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input id="searchInput" type="search" placeholder="ابحث عن صنف أو حساب أو مبلغ..." aria-label="بحث في المصروفات" enterkeyhint="search" autocapitalize="off" spellcheck="false" />
+            <input id="searchInput" type="search" placeholder="بحث…" aria-label="بحث في المصروفات" enterkeyhint="search" autocapitalize="off" spellcheck="false" />
           </div>
         </div>
         <div id="tagFilterStrip" class="chip-strip" role="group" aria-label="تصفية حسب الرمز"></div>
@@ -131,10 +127,7 @@
         <div class="paste-grid">
           <div class="card">
             <div class="card-head">
-              <div>
-                <h2>لصق ذكي من الملاحظات أو واتساب</h2>
-                <p class="muted">الصق القائمة بأي ترتيب — يفهم «ريال»، ويفصل الرموز الملتصقة (<code>1.5YY</code>)، ويكشف الأخطاء والتكرار.</p>
-              </div>
+              <h2>لصق ذكي</h2>
             </div>
 
             <textarea
@@ -184,7 +177,7 @@
         <div class="report-controls">
           <div id="periodStrip" class="chip-strip"></div>
           <label class="toggle-row card-compact">
-            <span>تقسيم الرموز المزدوجة تلقائيًا (مثل <code>Kh Db</code> مناصفة)</span>
+            <span>تقسيم الرموز المزدوجة مناصفة</span>
             <input type="checkbox" id="splitCompoundToggle" checked />
           </label>
         </div>
@@ -193,7 +186,7 @@
           <!-- Person / Account Breakdown -->
           <div class="card">
             <div class="card-head">
-              <h2>الملخص حسب الحساب / الرمز</h2>
+              <h2>حسب الحساب</h2>
               <span id="reportGrandTotal" class="badge-total">0 ر.س</span>
             </div>
             <div id="reportByTag" class="bar-list"></div>
@@ -229,14 +222,13 @@
         <!-- Export / WhatsApp Settlement -->
         <div class="card">
           <div class="card-head">
-            <h2>التصفية والمشاركة</h2>
-            <p class="muted">رسالة مرتّبة جاهزة للنسخ أو الإرسال في قروب واتساب.</p>
+            <h2>المشاركة والتصدير</h2>
           </div>
           <pre id="whatsappPreview" class="wa-preview"></pre>
           <div class="btn-row">
-            <button id="copyWhatsappBtn" type="button" class="btn-primary">نسخ لواتساب</button>
-            <button id="shareWhatsappBtn" type="button" class="btn-secondary">مشاركة مباشرة</button>
-            <button id="exportCsvBtn" type="button" class="btn-secondary">تصدير Excel (CSV)</button>
+            <button id="copyWhatsappBtn" type="button" class="btn-primary">نسخ الملخص</button>
+            <button id="shareWhatsappBtn" type="button" class="btn-secondary">مشاركة</button>
+            <button id="exportCsvBtn" type="button" class="btn-secondary">تصدير CSV</button>
           </div>
         </div>
       </section>
@@ -244,159 +236,54 @@
       <!-- VIEW 4: SETTINGS -->
       <section id="view-settings" class="view" aria-label="الإعدادات">
         <div class="settings-grid">
-          <!-- Install Guide Card -->
-          <div class="card install-card">
-            <div class="card-head">
-              <h2>تثبيت «فَرْز» على الجوال والكمبيوتر</h2>
-              <span class="badge-soft">يعمل بدون إنترنت</span>
-            </div>
-            <div class="install-steps">
-              <div class="step-box">
-                <strong>آيفون (Safari)</strong>
-                <p>اضغط زر المشاركة <span class="kbd">↑</span> ثم اختر <strong>«إضافة إلى الشاشة الرئيسية»</strong>.</p>
-              </div>
-              <div class="step-box">
-                <strong>أندرويد أو كمبيوتر (Chrome)</strong>
-                <p>اضغط قائمة النقاط <span class="kbd">⋮</span> ثم اختر <strong>«تثبيت التطبيق»</strong> أو زر التثبيت بالأعلى.</p>
-              </div>
-            </div>
-            <button id="installBtnSettings" type="button" class="btn-primary btn-full hidden">تثبيت التطبيق الآن</button>
+          <div class="card setting-row">
+            <h2>تثبيت التطبيق</h2>
+            <button id="installBtnSettings" type="button" class="btn-secondary">تثبيت</button>
           </div>
 
           <!-- Accounts / Codes Management -->
           <div class="card">
             <div class="card-head">
-              <div>
-                <h2>أسماء الرموز والحسابات</h2>
-                <p class="muted">سمّ كل رمز باسم الشخص أو الحساب الحقيقي (مثلاً: YY ← أحمد).</p>
-              </div>
+              <h2>الحسابات</h2>
             </div>
             <div id="accountsEditor" class="accounts-editor"></div>
             <form id="addAccountForm" class="add-account-form">
-              <input id="newAccCode" type="text" placeholder="الرمز (مثل AA)" maxlength="10" required />
-              <input id="newAccName" type="text" placeholder="الاسم (مثل خالد)" required />
+              <input id="newAccCode" type="text" placeholder="الرمز" maxlength="10" required />
+              <input id="newAccName" type="text" placeholder="الاسم" required />
               <button type="submit" class="btn-secondary">إضافة</button>
             </form>
-          </div>
-
-          <!-- Shared/Untagged Rule -->
-          <div class="card">
-            <div class="card-head">
-              <h2>البنود بدون رمز</h2>
-            </div>
-            <div class="radio-group">
-              <label class="radio-option">
-                <input type="radio" name="untaggedMode" value="shared_bucket" checked />
-                <div>
-                  <strong>حساب مستقل «عام / مشترك»</strong>
-                  <p class="muted small">يظهر كإجمالي منفصل عن حسابات الأشخاص.</p>
-                </div>
-              </label>
-              <label class="radio-option">
-                <input type="radio" name="untaggedMode" value="split_core" />
-                <div>
-                  <strong>توزيعها بالتساوي على الحسابات الأساسية</strong>
-                  <p class="muted small">تُقسّم قيمة المشترك تلقائيًا في التقرير (حدد من يشارك بالأسفل).</p>
-                </div>
-              </label>
-            </div>
-            <div id="sharedParticipantsWrap" class="chip-strip hidden" style="margin-top: 10px;"></div>
           </div>
 
           <!-- Budget Cap & Display Options -->
           <div class="card">
             <div class="card-head">
-              <div>
-                <h2>سقف المصروف وعرض العملة</h2>
-                <p class="muted">حدد سقفًا شهريًا/للفترة لمتابعة نسبة الصرف، أو فعّل عرض المقابل بالدولار (USD).</p>
-              </div>
+              <h2>المصروف والعملة</h2>
             </div>
             <div class="budget-settings">
               <label class="field">
-                <span>سقف المصروف (ر.س — اتركه 0 للإخفاء)</span>
-                <input id="budgetCapInput" type="number" min="0" step="10" inputmode="decimal" placeholder="مثال: 1000" />
+                <span>سقف المصروف (ر.س)</span>
+                <input id="budgetCapInput" type="number" min="0" step="10" inputmode="decimal" placeholder="بدون سقف" />
               </label>
               <label class="toggle-row card-compact" style="margin-top: 4px;">
-                <span>إظهار المقابل بالدولار (<code>USD</code>) بجانب الأسعار</span>
+                <span>إظهار الدولار (USD)</span>
                 <input type="checkbox" id="showUsdToggle" />
               </label>
               <div id="budgetStatusCard" class="budget-status hidden"></div>
             </div>
           </div>
 
-          <!-- Firebase Cloud Sync -->
-          <div class="card sync-card span-2-desktop" id="cloudSyncCard">
-            <div class="card-head">
-              <div>
-                <h2>المزامنة السحابية (Firebase مجاني)</h2>
-                <p class="muted">اربط مشروع Firebase المجاني (خطة Spark بدون بطاقة) لتتزامن بياناتك فورًا بين الجوال والكمبيوتر.</p>
-              </div>
-              <span id="fbStatePill" class="badge-soft">غير مفعّل</span>
-            </div>
-
-            <ol class="fb-steps">
-              <li>افتح <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a> وأنشئ مشروعًا جديدًا مجانيًا.</li>
-              <li>من القائمة اختر <strong>Firestore Database</strong> ← <strong>Create database</strong> (وضع الاختبار <em>Test mode</em> للبداية).</li>
-              <li>من إعدادات المشروع أضف تطبيق ويب <code>&lt;/&gt;</code> وانسخ كود <code>firebaseConfig</code> كاملًا.</li>
-              <li>الصقه بالأسفل، اختر <strong>رمز الدفتر</strong>، ثم اضغط <strong>«تفعيل المزامنة»</strong>.</li>
-            </ol>
-
-            <div class="fb-form">
-              <div class="fb-row">
-                <label class="field" style="flex:1">
-                  <span>رمز الدفتر المشترك (استخدم نفس الرمز على جميع أجهزتك)</span>
-                  <input id="fbLedgerId" type="text" dir="ltr" placeholder="مثال: my-home-2026" />
-                </label>
-                <button id="fbGenCodeBtn" type="button" class="btn-secondary fb-align-btn">توليد رمز</button>
-              </div>
-
-              <label class="field">
-                <span>إعدادات Firebase (الصق كود <code>firebaseConfig</code> أو JSON هنا)</span>
-                <textarea id="fbConfigInput" class="fb-config-box" dir="ltr" rows="5" placeholder='const firebaseConfig = {
-  apiKey: "...",
-  authDomain: "...",
-  projectId: "...",
-  appId: "..."
-};'></textarea>
-              </label>
-
-              <p id="fbStatusText" class="muted small fb-status">الحالة: حفظ محلي فقط داخل هذا الجهاز.</p>
-
-              <div class="btn-row">
-                <button id="fbConnectBtn" type="button" class="btn-primary">تفعيل المزامنة</button>
-                <button id="fbSyncNowBtn" type="button" class="btn-secondary hidden">مزامنة الآن</button>
-                <button id="fbCopySetupBtn" type="button" class="btn-secondary hidden">نسخ الإعداد لجهاز آخر</button>
-                <button id="fbDisconnectBtn" type="button" class="btn-danger-ghost hidden">فصل</button>
-              </div>
-
-              <details class="fb-details">
-                <summary>قواعد الأمان المقترحة في Firestore (اختياري)</summary>
-                <pre class="fb-rules-pre" dir="ltr">rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /farz_ledgers/{ledgerId} {
-      allow read, write: if ledgerId.size() &gt;= 8;
-    }
-  }
-}</pre>
-                <p class="muted small">استخدم رمز دفتر طويل وعشوائي (10 أحرف أو أكثر) حتى لا يخمّنه أحد. الإعدادات تُحفظ داخل جهازك فقط ولا تُرسل لأي جهة أخرى.</p>
-              </details>
-            </div>
-          </div>
-
           <!-- Data Backup -->
           <div class="card">
             <div class="card-head">
-              <h2>البيانات والنسخ الاحتياطي</h2>
-              <p class="muted">يمكنك حفظ نسخة احتياطية JSON من جهازك في أي وقت أو استعادتها لاحقًا.</p>
+              <h2>البيانات</h2>
             </div>
             <div class="btn-row">
-              <button id="backupJsonBtn" type="button" class="btn-secondary">حفظ نسخة احتياطية</button>
+              <button id="backupJsonBtn" type="button" class="btn-secondary">نسخة احتياطية</button>
               <label class="btn-secondary file-btn">
-                استعادة نسخة
+                استعادة
                 <input id="restoreJsonInput" type="file" accept="application/json" hidden />
               </label>
-              <button id="resetDemoBtn" type="button" class="btn-ghost">استرجاع بيانات المثال</button>
+              <button id="resetDemoBtn" type="button" class="btn-ghost">بيانات المثال</button>
               <button id="clearAllBtn" type="button" class="btn-danger-ghost">مسح الكل</button>
             </div>
           </div>
@@ -464,7 +351,7 @@ service cloud.firestore {
           <input id="editItemDate" type="date" required />
         </label>
         <label class="field">
-          <span>الرموز (مفصولة بمسافة أو فارغ للمشترك)</span>
+          <span>الرموز</span>
           <input id="editItemTags" type="text" placeholder="YY أو Kh Db" dir="ltr" />
         </label>
         <label class="field">
